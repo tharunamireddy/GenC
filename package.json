@@ -1,0 +1,13 @@
+{
+  "name": "genc-platform",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "node tools/dev.mjs",
+    "build": "pnpm --dir backend build && pnpm --dir frontend build",
+    "test": "pnpm --dir backend test",
+    "typecheck": "pnpm --dir backend typecheck && pnpm --dir frontend typecheck",
+    "test:load": "pnpm --dir backend build && node backend/test/load.mjs"
+  }
+}

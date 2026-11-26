@@ -1,0 +1,287 @@
+/* A single light above the user's left shoulder. Lens and controls share its rim. */
+:root {
+  --rim: rgb(255 255 255 / .82);
+  --edge: rgb(58 65 120 / .26);
+  --cast: rgb(40 46 90 / .16);
+  --lit-face: linear-gradient(146deg, rgb(255 255 255 / .18), transparent 48%, rgb(37 46 91 / .06));
+  --rim-shadow: inset 1px 1px 0 var(--rim), inset -1px -1px 0 var(--edge);
+  --rest-shadow: var(--rim-shadow), 1px 2px 2px var(--cast), 2px 5px 10px -5px var(--cast);
+  --hover-shadow: var(--rim-shadow), 2px 4px 4px -2px var(--cast), 4px 9px 16px -5px var(--cast);
+  --press-shadow: inset 1px 2px 3px var(--cast), inset -1px -1px 0 var(--rim);
+}
+
+:root[data-theme=dark] {
+  --rim: rgb(227 235 255 / .38);
+  --edge: rgb(4 8 24 / .58);
+  --cast: rgb(0 3 16 / .55);
+}
+
+.button, .icon-button, .demo-role-grid button, button.assessment-preview {
+  background-image: var(--lit-face);
+  box-shadow: var(--rest-shadow);
+  transition: translate .22s cubic-bezier(.2,.85,.25,1.2), box-shadow .2s, background-color .2s;
+}
+
+.button.primary, .button.secondary, .button.ghost {
+  background-image: var(--lit-face);
+  box-shadow: var(--rest-shadow);
+}
+
+.velocity-tabs-indicator { background: transparent; border: 0; box-shadow: none; }
+.lens-surface {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid color-mix(in srgb, var(--blue) 38%, var(--line));
+  background: linear-gradient(150deg, var(--surface), color-mix(in srgb, var(--blue) 27%, var(--surface)));
+  box-shadow: var(--rest-shadow);
+  pointer-events: none;
+}
+
+.lens-surface::after {
+  content: '';
+  position: absolute;
+  inset: 1px 15% auto 7%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--rim) 22%, transparent);
+}
+
+.sidebar nav button { position: relative; isolation: isolate; }
+.workspace-lens { position: absolute; inset: 0; z-index: -1; border-radius: inherit; }
+.portal .sidebar nav button.active { background: transparent; color: var(--ink); }
+.program-filter-scroll { overflow-x: auto; padding: 3px; margin-bottom: 18px; }
+.program-filter-scroll .velocity-tabs { width: max-content; margin: 0; }
+.public-footer .footer-actions { display: block; min-width: 0; max-width: 100%; }
+.footer-actions .velocity-tabs { margin: 0; }
+.footer-actions .velocity-tabs :is(button,a) { padding-inline: 10px; font-size: 12px; }
+
+/* The clear refracting strip moves with the comparison handle. */
+.compare-divider { pointer-events: none; }
+.compare-divider::before {
+  content: '';
+  position: absolute;
+  inset: 0 -8px;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .28) 40%, rgb(0 0 0 / .12) 60%, transparent);
+  backdrop-filter: blur(2px) saturate(1.2);
+  transition: scale .24s cubic-bezier(.2,.85,.25,1.15);
+}
+
+.comparison:has(input:active) .compare-divider::before { scale: 1.75 1; }
+
+@media (hover:hover) and (pointer:fine) {
+  :is(.button, .icon-button, .demo-role-grid button, button.assessment-preview):not(:disabled):hover {
+    translate: 0 -2px;
+    box-shadow: var(--hover-shadow);
+  }
+}
+:is(.button, .icon-button, .demo-role-grid button, button.assessment-preview):not(:disabled):active {
+  translate: 0 1px;
+  box-shadow: var(--press-shadow);
+  transition-duration: .08s;
+}
+.velocity-tabs:has(:active) .lens-surface { box-shadow: var(--press-shadow); }
+:is(button,a,summary):focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+@media (max-width:560px) {
+  .footer-actions .velocity-tabs :is(button,a) { padding-inline: 3px; font-size: 11px; }
+  .portal .sidebar {
+    inset: auto 6px max(5px, env(safe-area-inset-bottom));
+    width: auto;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 19px;
+    flex-direction: row;
+    background: var(--surface);
+    box-shadow: var(--rest-shadow);
+  }
+  .portal .sidebar > .brand { display: none; }
+  .portal .sidebar nav { flex: 1; min-width: 0; flex-direction: row; gap: 0; overflow-x: auto; }
+  .portal .sidebar nav button { flex: 1 0 41px; padding: 0; gap: 0; min-height: 44px; }
+  .portal .sidebar-bottom { margin: 0; align-self: center; }
+  .portal .sidebar-user { padding: 0; border: 0; }
+  .portal .workspace { width: 100%; margin: 0; padding-bottom: calc(65px + env(safe-area-inset-bottom)); }
+  .portal .sidebar nav button { color: var(--muted); }
+}
+@media (prefers-reduced-motion:reduce) {
+  :is(.button, .icon-button, .demo-role-grid button, button.assessment-preview):not(:disabled):is(:hover,:active) { translate: none; scale: none; }
+}
+
+/* Hover adjusts the label contrast. The lens stays attached to selection. */
+@media (hover: hover) and (pointer: fine) {
+  .velocity-tabs :is(a, button):not(:disabled):hover {
+    color: var(--ink);
+  }
+}
+.velocity-tabs :is(a, button):focus-visible { color: var(--blue); }
+
+
+@property --drop-radius {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+html[data-glass-transition] {
+  --reveal-duration: 1180ms;
+  --reveal-ease: cubic-bezier(.24,.06,.19,1);
+}
+html[data-glass-transition]::view-transition-group(optical-rim) {
+  background: radial-gradient(circle at var(--drop-x) var(--drop-y),
+    transparent calc(var(--drop-radius) - 15px), rgb(163 201 224 / .19) calc(var(--drop-radius) - 10px),
+    transparent calc(var(--drop-radius) - 5px), rgb(255 255 255 / .65) calc(var(--drop-radius) - 2px),
+    rgb(86 127 157 / .28) var(--drop-radius), transparent calc(var(--drop-radius) + 3px));
+}
+html[data-glass-transition="theme"] { --reveal-duration: 1060ms; }
+.screen-glass { position: fixed; inset: 0; pointer-events: none; view-transition-name: optical-rim; }
+html[data-glass-transition]::view-transition-group(root) { z-index: 0; }
+html[data-glass-transition]::view-transition-new(root) {
+  animation: glass-reveal var(--reveal-duration) var(--reveal-ease) both;
+}
+@keyframes glass-reveal {
+  from { clip-path: circle(0px at var(--drop-x) var(--drop-y)); }
+  to { clip-path: circle(var(--drop-end) at var(--drop-x) var(--drop-y)); }
+}
+html[data-glass-transition]::view-transition-group(optical-rim) {
+  z-index: 1;
+  animation: glass-ripple var(--reveal-duration) var(--reveal-ease) both;
+}
+html[data-glass-transition]::view-transition-old(optical-rim),
+html[data-glass-transition]::view-transition-new(optical-rim) { animation: none; }
+@keyframes glass-ripple {
+  from { --drop-radius: 0px; }
+  to { --drop-radius: var(--drop-end); }
+}
+.screen-glass-fallback {
+  z-index: 10000;
+  background: radial-gradient(circle at var(--drop-x) var(--drop-y),
+    transparent calc(var(--drop-radius) - 15px), rgb(163 201 224 / .19) calc(var(--drop-radius) - 10px),
+    transparent calc(var(--drop-radius) - 5px), rgb(255 255 255 / .65) calc(var(--drop-radius) - 2px),
+    rgb(86 127 157 / .28) var(--drop-radius), transparent calc(var(--drop-radius) + 3px)), radial-gradient(circle at var(--drop-x) var(--drop-y),
+    transparent calc(var(--drop-radius) - 8px), var(--cover-tint) var(--drop-radius));
+  animation: glass-ripple var(--reveal-duration) var(--reveal-ease) both;
+}
+@media (hover: hover) and (pointer: fine) {
+  .portal .sidebar nav button:hover:not(.active) { background: transparent; color: var(--ink); }
+}
+@media (min-width: 561px) and (hover: hover) and (pointer: fine) {
+  :is(.role-coordinator,.role-super_admin) .sidebar nav button:hover:not(.active) { color: #fff; }
+}
+
+/* Keep the glyph legible in both snapshots while the theme boundary passes it. */
+html:not([data-theme="dark"]) .theme-toggle .theme-moon,
+html[data-theme="dark"] .theme-toggle .theme-sun { display: none; }
+
+html[data-glass-transition="sign-in"]::view-transition-old(root),
+html[data-glass-transition="sign-out"]::view-transition-old(root) {
+  animation: glass-depth var(--reveal-duration) var(--reveal-ease) both;
+}
+@keyframes glass-depth {
+  from { transform: scale(1); }
+  to { transform: scale(1.012); }
+}
+
+/* The page supplies the colour seen through the glass. Geometry-only wrappers
+   stay transparent so nested grids and flex rows read as a single surface. */
+html[data-theme=light] {
+  --glass-tint: rgb(248 252 255 / .78);
+  --glass-face: linear-gradient(136deg, rgb(255 255 255 / .78), rgb(255 255 255 / .16) 42%, rgb(194 222 231 / .18));
+  --glass-edge: rgb(115 151 173 / .28);
+  --glass-depth: inset 0 1px 0 rgb(255 255 255 / .96), inset 1px 0 0 rgb(255 255 255 / .68),
+    inset 0 -1px 1px rgb(80 126 154 / .12), 0 4px 14px -7px rgb(45 75 108 / .23);
+  --glass-ease: cubic-bezier(.22,.75,.23,1);
+}
+html[data-theme=light] :is(.landing,.portal) {
+  background-color: #f2f6fa;
+  background-image: radial-gradient(ellipse 58vw 46rem at 98% 9rem, #dbecea 0%, transparent 85%),
+    radial-gradient(ellipse 65vw 56rem at 5% 31rem, #e0e8f7 0%, transparent 90%);
+}
+html[data-theme=light] :is(.program-card,.metric,.panel,.lab-card,.practice-classroom,
+  .lab-scoring,.lab-score,.lab-search,.lab-difficulty,.assessment-preview,.demo-role-grid button,
+  .floating-chip,.tech-ribbon,.reveal-demo,.campus-card,.campus-batch,.stack-window,
+  .sample-block,.profile-college,.exam-toast,.date-pill,.modal,.public-nav,.workspace-header,.sidebar) {
+  background-color: var(--glass-tint);
+  background-image: var(--glass-face);
+  border-color: var(--glass-edge);
+  box-shadow: var(--glass-depth);
+  transition: box-shadow 280ms var(--glass-ease), border-color 260ms ease,
+    background-color 280ms ease, transform 280ms var(--glass-ease), translate 220ms var(--glass-ease);
+}
+/* Blur overlapping chrome only; a long list of cards shares the painted ground. */
+html[data-theme=light] :is(.public-nav,.workspace-header,.sidebar,.floating-chip,.modal) {
+  -webkit-backdrop-filter: blur(16px) saturate(125%);
+  backdrop-filter: blur(16px) saturate(125%);
+}
+html[data-theme=light] .modal { --glass-tint: rgb(247 250 255 / .95); }
+html[data-theme=light] :is(.role-coordinator,.role-super_admin) .sidebar {
+  --glass-tint: rgb(27 38 61 / .96);
+  --glass-face: linear-gradient(145deg,rgb(114 148 183 / .16),transparent 50%);
+}
+html[data-theme=light] :is(.lab-hero,.learning-card,.campus-preview,.demo-banner,.success-panel,.notice) {
+  box-shadow: var(--glass-depth);
+}
+@media (hover:hover) and (pointer:fine) {
+  html[data-theme=light] :is(.program-card,.lab-card,.assessment-preview,.demo-role-grid button):hover {
+    border-color: rgb(92 144 164 / .48);
+    background-color: rgb(250 254 255 / .9);
+    box-shadow: var(--glass-depth), 0 10px 24px -15px rgb(49 91 119 / .4);
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  html[data-theme=light] :is(.landing,.portal,.modal) * { transition-duration: 0s !important; }
+}
+@media (prefers-reduced-transparency:reduce) {
+  html[data-theme=light] { --glass-tint: #f6f9fc; }
+  html[data-theme=light] :is(.public-nav,.workspace-header,.sidebar,.floating-chip,.modal) {
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  html[data-theme=light] .modal { --glass-tint: #fafcff; }
+}
+
+/* A translucent lens picks up the rail's tint while the outer spring moves it. */
+.velocity-tabs {
+  --lens-track: color-mix(in srgb, var(--surface) 62%, var(--lens-tint, var(--blue-soft)));
+  background: var(--lens-track);
+  border-radius: 999px;
+}
+:is(.velocity-tabs-indicator,.workspace-lens) .lens-surface {
+  background: linear-gradient(145deg, rgb(255 255 255 / .72), transparent 50%, rgb(29 58 101 / .12)),
+    color-mix(in srgb, var(--lens-track, var(--surface)) 70%, transparent);
+  -webkit-backdrop-filter: blur(7px) saturate(145%);
+  backdrop-filter: blur(7px) saturate(145%);
+  border-color: color-mix(in srgb, var(--lens-track, var(--surface)) 62%, var(--blue));
+}
+:root[data-theme=dark] :is(.velocity-tabs-indicator,.workspace-lens) .lens-surface {
+  background: linear-gradient(145deg, rgb(220 235 255 / .24), transparent 52%, rgb(0 5 21 / .24)),
+    color-mix(in srgb, var(--lens-track, var(--surface)) 78%, transparent);
+}
+:is(.role-coordinator,.role-super_admin) .sidebar { --lens-track: #334665; }
+@media (min-width: 561px) {
+  .portal:is(.role-coordinator,.role-super_admin) .sidebar nav button.active { color: #fff; }
+}
+.workspace-switch {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+}
+.workspace-switch :is(button,a) { padding-inline: clamp(5px, 1.2vw, 14px); }
+.calendar-switch { --lens-tint: var(--green); }
+.practice-switch { --lens-tint: var(--lab-accent-soft); }
+.login-branch-switch { --lens-tint: var(--blue-soft); }
+@media (prefers-reduced-transparency: reduce) {
+  :is(.velocity-tabs-indicator,.workspace-lens) .lens-surface {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: var(--lens-track,var(--surface));
+  }
+}
+
+/* Rail and indicator use the same round geometry in each workspace. */
+.velocity-tabs-indicator,.velocity-tabs .lens-surface,.workspace-lens,.workspace-lens .lens-surface {
+  border-radius: 999px;
+}
+.portal .sidebar nav button { border-radius: 999px; }
+
+.refresh-indicator { flex: none; }
+@media (prefers-reduced-motion:no-preference) {
+ .refresh-indicator[data-spinning="true"] { animation: refresh-revolve .6s linear infinite; }
+}
+@keyframes refresh-revolve { to { transform: rotate(360deg); } }

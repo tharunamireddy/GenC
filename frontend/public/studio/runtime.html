@@ -1,0 +1,114 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net/pyodide/v0.27.7/full/ https://cdn.jsdelivr.net/npm/@live-codes/java-wasm@0.1.0/dist/; worker-src blob:; connect-src https://cdn.jsdelivr.net/pyodide/v0.27.7/full/ https://cdn.jsdelivr.net/npm/@live-codes/java-wasm@0.1.0/dist/">
+<title>Code Studio runtime</title>
+<script type="text/plain" id="worker">
+self.onmessage = async ({data: {language, code, stdin}}) => {
+  let stdout = '', stderr = '', size = 0;
+  function write(value, error = false) {
+    size += value.length;
+    if (size > 32000) throw Error('Output limit exceeded.');
+    if (error) stderr += value;
+    else stdout += value;
+  }
+  try {
+    if (language === 'python') {
+      const indexURL = 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';
+      importScripts(indexURL + 'pyodide.js');
+      const py = await loadPyodide({indexURL});
+      await py.loadPackagesFromImports(code);
+      py.globals.set('__studio_input', stdin);
+      py.runPython('import sys, io\nsys.stdin = io.StringIO(__studio_input)\ndel __studio_input');
+      const stream = error => {
+        const decoder = new TextDecoder();
+        return {write(bytes) {write(decoder.decode(bytes, {stream:true}), error); return bytes.length;}};
+      };
+      py.setStdout(stream(false));
+      py.setStderr(stream(true));
+      postMessage({running:true});
+      await py.runPythonAsync(code);
+      py.runPython('import sys; sys.stdout.flush(); sys.stderr.flush()');
+    } else {
+      const print = error => (...args) => write(args.map(value => typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)).join(' ') + '\n', error);
+      const lines = stdin.split(/\r?\n/);
+      const read = name => {
+        if (name !== 'fs' && name !== 'node:fs') throw Error('This module is unavailable in the browser.');
+        return {readFileSync(fd, encoding) {
+          if (fd !== 0 && fd !== '/dev/stdin') throw Error('Only standard input is available.');
+          return encoding ? stdin : new TextEncoder().encode(stdin);
+        }};
+      };
+      postMessage({running:true});
+      const execute = Object.getPrototypeOf(async function(){}).constructor;
+      await new execute('console','stdin','readline','require',code)(
+        {log:print(false),info:print(false),warn:print(true),error:print(true)}, stdin, () => lines.shift(), read);
+    }
+    postMessage({stdout,stderr,status:'Finished'});
+  } catch (error) {
+    postMessage({stdout,stderr:stderr + String(error.message || error).slice(0,8000),status:'Error'});
+  }
+};
+</script>
+<script>
+if (parent !== window && self.origin === 'null') {
+  window.addEventListener('message', function start(event) {
+    if (event.source !== parent || !event.ports[0]) return;
+    window.removeEventListener('message', start);
+    const port = event.ports[0];
+    if (event.data.language === 'java') {
+      const baseUrl = 'https://cdn.jsdelivr.net/npm/@live-codes/java-wasm@0.1.0/dist/';
+      let runtime;
+      let done = false;
+      function finishJava(result) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        runtime?.destroy();
+        port.postMessage(result);
+        port.close();
+      }
+      let timer = setTimeout(() => finishJava({error:'Java compiler timed out.'}), 90000);
+      const script = document.createElement('script');
+      script.src = baseUrl + 'java-wasm.iife.js';
+      script.onerror = () => finishJava({error:'Could not load the Java compiler. Please retry.'});
+      script.onload = async () => {
+        try {
+          runtime = await JavaWasm.createRuntime({baseUrl,onProgress(progress) {
+            if (progress.stage === 'run') {
+              clearTimeout(timer);
+              timer = setTimeout(() => finishJava({error:'Execution time limit exceeded.'}), 8000);
+            }
+          }});
+          if (done) {runtime.destroy();return;}
+          const result = await runtime.run(event.data.code,{input:event.data.stdin,mainClass:'Main'});
+          finishJava({stdout:result.stdout.slice(0,32000),stderr:result.stderr.slice(0,32000),status:result.ok?'Finished':'Error'});
+        } catch (error) {finishJava({error:String(error.message || error)});}
+      };
+      document.head.append(script);
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([document.querySelector('#worker').textContent], {type:'text/javascript'}));
+    const worker = new Worker(url);
+    function finish(result) {
+      clearTimeout(timer);
+      worker.terminate();
+      URL.revokeObjectURL(url);
+      port.postMessage(result);
+      port.close();
+    }
+    let timer = setTimeout(() => finish({error:'Runtime download timed out. Please retry.'}), 90000);
+    let started = false;
+    worker.onmessage = ({data}) => {
+      if (data?.running && !started) {
+        started = true;
+        clearTimeout(timer);
+        timer = setTimeout(() => finish({error:'Execution time limit exceeded.'}), 8000);
+      } else if (typeof data?.stdout === 'string' && typeof data?.stderr === 'string') {
+        finish({stdout:data.stdout.slice(0,32000),stderr:data.stderr.slice(0,32000),status:data.status});
+      }
+    };
+    worker.onerror = () => finish({error:'Browser runtime unavailable. Please retry.'});
+    worker.postMessage(event.data);
+  });
+}
+</script>

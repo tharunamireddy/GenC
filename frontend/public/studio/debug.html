@@ -1,0 +1,111 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/ https://cdn.jsdelivr.net/npm/vdebugger@0.1.19/dist/; worker-src blob:">
+<title>Studio debugger</title>
+<script type="text/plain" id="worker">
+let advance, output = '', remaining;
+function log(text) {
+  output += text;
+  if (output.length > 32000) throw Error('Output limit exceeded.');
+}
+function inspect(value, python, depth=0) {
+  const type = python ? value?.tp$name : Array.isArray(value) ? 'array' : typeof value;
+  const sequence = python ? ['list','tuple'].includes(type) : type==='array';
+  const mapping = python ? type==='dict' : type==='object' && value!==null;
+  if (--remaining < 0) return {text:'…'};
+  if (sequence || mapping) {
+    const items = sequence ? (python ? value.v : value) : null;
+    const size = sequence ? items.length : python ? value.sq$length() : Object.keys(value).length;
+    const node = {text:type+' ['+size+']', children:[]};
+    if(depth>=3)return node;
+    const keys = sequence ? Array.from({length:Math.min(size,20)},(_,i)=>i) :
+      python ? [] : Object.keys(value).slice(0,20);
+    if(python && mapping){
+      const iter=value.tp$iter();
+      for(let i=0;i<Math.min(20,size);i++)keys.push(iter.tp$iternext());
+    }
+    for(const key of keys){
+      if(remaining<=0)break;
+      const label = python && mapping ? inspect(key,true,3).text : String(key);
+      const desc = !python && mapping ? Object.getOwnPropertyDescriptor(value,key) : null;
+      const item = sequence ? items[key] : python ? value.mp$subscript(key) : desc?.value;
+      node.children.push({name:label,...(desc?.get?{text:'getter'}:inspect(item,python,depth+1))});
+    }
+    if(node.children.length<size)node.children.push({name:'…',text:'more'});
+    return node;
+  }
+  const raw = python ? value?.v : value;
+  let text = type==='str'||type==='string' ? JSON.stringify(String(raw).slice(0,160)) :
+    python && type==='NoneType' ? 'None' : python && type==='bool' ? (raw?'True':'False') :
+    ['int','float','number','bigint','boolean','undefined'].includes(type) ? String(raw) : value===null?'null':'<'+type+'>';
+  return {text:text.slice(0,180)};
+}
+self.onmessage=async ({data})=>{
+  if(data==='step'){const next=advance;advance=null;next?.();return;}
+  const {code,language,stdin,names}=data;
+  const done=(vars=[])=>postMessage({kind:'done',vars,output});
+  const fail=e=>postMessage({kind:'error',message:String(e?.message||e).slice(0,4000),output});
+  try {
+    if(language==='python'){
+      const base='https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/';
+      importScripts(base+'skulpt.min.js',base+'skulpt-stdlib.js');
+      const lines=stdin.split(/\r?\n/);
+      Sk.configure({__future__:Sk.python3,debugging:true,breakpoints:file=>file==='<stdin>.py',output:log,
+        inputfun:prompt=>{log(prompt||'');if(!lines.length)throw Error('End of input');return lines.shift();},inputfunTakesPrompt:true,
+        read:file=>{const src=Sk.builtinFiles.files[file];if(src===undefined)throw Error('Module unavailable: '+file);return src;}});
+      function variables(locals){
+        remaining=120;
+        return Object.entries(locals).filter(([key,v])=>v!==undefined&&!key.startsWith('$')&&!key.startsWith('__')).slice(0,32)
+          .map(([name,v])=>({name,...inspect(v,true)}));
+      }
+      function pause(susp){
+        let frame=susp;
+        while(frame.child?.$lineno)frame=frame.child;
+        const vars=variables({...frame.$gbl,...frame.$loc,...frame.$tmps});
+        postMessage({kind:'pause',line:frame.$lineno,vars,output});
+        return new Promise(resolve=>{advance=resolve;}).then(()=>susp.resume());
+      }
+      const module=await Sk.misceval.asyncToPromise(()=>Sk.importMainWithBody('<stdin>',false,code,true),{'Sk.debug':pause});
+      done(variables(module.$d));
+    }else{
+      importScripts('https://cdn.jsdelivr.net/npm/vdebugger@0.1.19/dist/vdebugger.js');
+      const lines=stdin.split(/\r?\n/);
+      self.stdin=stdin;self.readline=()=>lines.shift();
+      self.require=name=>{if(!['fs','node:fs'].includes(name))throw Error('Module unavailable');return {readFileSync:fd=>{if(fd!==0&&fd!=='/dev/stdin')throw Error('Only stdin is available');return stdin;}}};
+      const print=(...args)=>log(args.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' ')+'\n');
+      self.console={...console,log:print,info:print,warn:print,error:print};
+      const end=code.split('\n').length+1;
+      const run=vDebugger.debug(code+'\nvoid 0;', 'index.js');
+      if(!run)throw Error('The debugger could not parse this script.');
+      let finished=false;
+      vDebugger.addEventListener('error',({error})=>{finished=true;fail(error);});
+      vDebugger.addEventListener('paused',info=>{
+        remaining=120;
+        const vars=[];
+        for(const name of names){
+          try{vars.push({name,...inspect(vDebugger.evaluate(name),false)});}catch{}
+        }
+        if(info.lineNumber===end){finished=true;done(vars);return;}
+        postMessage({kind:'pause',line:info.lineNumber,vars,output});
+        advance=()=>{vDebugger.resume('stepInto');};
+      });
+      vDebugger.setBreakpoint('index.js',1);
+      run();
+      if(!finished&&!vDebugger.getPausedInfo())done();
+    }
+  }catch(e){fail(e);}
+};
+</script>
+<script>
+if(parent!==window && self.origin==='null')window.addEventListener('message',function connect(event){
+  if(event.source!==parent||!event.ports[0])return;
+  window.removeEventListener('message',connect);
+  const port=event.ports[0];
+  const url=URL.createObjectURL(new Blob([document.querySelector('#worker').textContent],{type:'text/javascript'}));
+  const worker=new Worker(url);
+  worker.onmessage=({data})=>port.postMessage(data);
+  worker.onerror=e=>port.postMessage({kind:'error',message:e.message||'Debugger failed to load.'});
+  port.onmessage=({data})=>worker.postMessage(data);
+  worker.postMessage(event.data);
+});
+</script>

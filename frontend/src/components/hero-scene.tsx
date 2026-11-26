@@ -1,0 +1,5 @@
+'use client';
+import {Code2,Check,ArrowUpRight,Layers} from 'lucide-react';
+export default function HeroScene(){
+ return <div className="hero-scene learning-scene" aria-hidden="true"><div className="scene-orbit"/><div className="learning-stack"><div className="stack-sheet sheet-back"/><div className="stack-sheet sheet-middle"/><div className="stack-window"><div className="window-toolbar"><span className="window-dots"><i/><i/><i/></span><span>your-next-chapter.py</span><Code2 size={15}/></div><div className="window-code"><small>01</small><span><b>def</b> build_your_future():</span><small>02</small><span>　learn(<em>"something new"</em>)</span><small>03</small><span>　practice.every_day()</span><small>04</small><span>　<b>return</b> possibilities</span></div><div className="window-result"><span><Check size={15}/>Ready for what’s next</span><ArrowUpRight size={18}/></div></div><div className="stack-tile"><Layers size={27}/><span>LEARN<br/><strong>BY BUILDING.</strong></span></div></div></div>;
+}

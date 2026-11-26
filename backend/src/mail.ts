@@ -1,0 +1,54 @@
+import { Injectable, Inject, ServiceUnavailableException } from '@nestjs/common';
+import { Db } from './db';
+
+@Injectable()
+export class Mail {
+ private busy=false;
+ constructor(@Inject(Db) private db:Db){}
+ configured(id:string){return !!(process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET&&(id==='mail-primary'?process.env.GMAIL_PRIMARY_REFRESH_TOKEN:process.env.GMAIL_SECONDARY_REFRESH_TOKEN));}
+ async summary(){
+  const senders=await this.db.docs('mail_sender');
+  const counts=await this.db.query("SELECT sender,count(*)::int AS count FROM mail_queue WHERE sent_at>now()-interval '24 hours' GROUP BY sender");
+  const queue=await this.db.query('SELECT id,recipient,subject,sender,status,error,created_at,sent_at FROM mail_queue ORDER BY created_at DESC LIMIT 100');
+  return {senders:senders.map(s=>({id:s.id,...s.data,connected:this.configured(s.id),sent:counts.find(c=>c.sender===s.data.email)?.count||0})),queue};
+ }
+ private timer?:NodeJS.Timeout;
+ async onModuleInit(){
+  for(const [id,email,priority] of [['mail-primary','reddyreddy43052@gmail.com',1],['mail-secondary','tharunamireddy07@gmail.com',2]] as const){
+   await this.db.query("INSERT INTO documents(id,kind,data) VALUES($1,'mail_sender',$2) ON CONFLICT DO NOTHING",[id,JSON.stringify({email,priority,enabled:true,dailyLimit:400})]);
+  }
+
+  if(this.configured('mail-primary')||this.configured('mail-secondary')){
+   this.timer=setInterval(()=>void this.process(true).catch(()=>{}),30000);this.timer.unref();
+  }
+ }
+ onModuleDestroy(){if(this.timer)clearInterval(this.timer);}
+ async process(transactionalOnly=false){
+  if(this.busy)return {sent:0,message:'The email queue is already processing.'};
+  this.busy=true;let sent=0;
+  try{
+   const summary=await this.summary();
+   const senders=summary.senders.sort((a,b)=>a.priority-b.priority).filter(s=>s.enabled&&s.connected);
+   if(!senders.length)throw new ServiceUnavailableException('Connect a Gmail sender with OAuth before sending. Messages remain queued.');
+   const pending=await this.db.query("SELECT * FROM mail_queue WHERE status='queued' AND (NOT $1::boolean OR subject IN ('Activate your GenC account','Your GenC certificate is ready','Set your GenC password')) AND (subject<>'Activate your GenC account' OR created_at>now()-interval '24 hours') AND (subject<>'Set your GenC password' OR created_at>now()-interval '30 minutes') ORDER BY created_at LIMIT 20",[transactionalOnly]);
+   for(const row of pending){
+    let delivered=false;
+    for(const sender of senders){
+     if(sender.sent>=sender.dailyLimit)continue;
+     try{
+      const tokenResponse=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:process.env.GOOGLE_CLIENT_ID!,client_secret:process.env.GOOGLE_CLIENT_SECRET!,refresh_token:sender.id==='mail-primary'?process.env.GMAIL_PRIMARY_REFRESH_TOKEN!:process.env.GMAIL_SECONDARY_REFRESH_TOKEN!,grant_type:'refresh_token'}),signal:AbortSignal.timeout(15000)});
+      const token=await tokenResponse.json() as any;
+      if(!tokenResponse.ok||!token.access_token)throw new Error('Sender authorization needs reconnection.');
+      const subject=`=?UTF-8?B?${Buffer.from(row.subject).toString('base64')}?=`;
+      const raw=Buffer.from(`From: GenC <${sender.email}>\r\nTo: ${row.recipient}\r\nSubject: ${subject}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(row.body).toString('base64')}`).toString('base64url');
+      const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:`Bearer ${token.access_token}`,'Content-Type':'application/json'},body:JSON.stringify({raw}),signal:AbortSignal.timeout(15000)});
+      if(!response.ok){if(response.status===429||response.status===403){sender.sent=sender.dailyLimit;continue;}throw new Error('The email provider did not accept this message.');}
+      await this.db.query("UPDATE mail_queue SET status='sent',body='',sender=$1,sent_at=now(),error=NULL,attempts=attempts+1 WHERE id=$2",[sender.email,row.id]);sender.sent++;sent++;delivered=true;break;
+     }catch(e:any){await this.db.query('UPDATE mail_queue SET error=$1,attempts=attempts+1 WHERE id=$2',[e.message,row.id]);}
+    }
+    if(!delivered)break;
+   }
+   return {sent,message:sent?`${sent} email(s) sent. Remaining messages stay queued.`:'Available sender limits have been reached. Messages remain queued.'};
+  }finally{this.busy=false;}
+ }
+}

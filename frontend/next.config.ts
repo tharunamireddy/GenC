@@ -1,0 +1,13 @@
+import type { NextConfig } from 'next';
+import path from 'node:path';
+if (process.env.STATIC_EXPORT === '1') throw new Error('Static export has no authenticated API proxy. Use the Node.js deployment described in docs/DEPLOYMENT.md.');
+const config: NextConfig = {
+  devIndicators: false,
+  output: process.env.STANDALONE === '1' ? 'standalone' : undefined,
+  outputFileTracingRoot: path.resolve(__dirname, '..'),
+  images: { unoptimized: true },
+  async rewrites() {
+    return [{ source: '/api/:path*', destination: `${process.env.API_ORIGIN || 'http://127.0.0.1:4000'}/api/:path*` }];
+  },
+};
+export default config;

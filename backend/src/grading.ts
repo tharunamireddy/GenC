@@ -1,0 +1,72 @@
+import { Injectable, Inject, ServiceUnavailableException, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { Db, Query } from './db';
+import { Execution } from './execution';
+
+export const sanitizeQuestion=(q:any)=>{const {answer,tests,...safe}=q;return safe;};
+export const sanitizeAssessment=(a:any)=>({...a.data,id:a.id,classId:a.class_id,questions:a.data.questions.map(sanitizeQuestion)});
+
+@Injectable()
+export class Grading implements OnModuleInit,OnModuleDestroy {
+ private timer?:NodeJS.Timeout;
+ private busy=false;
+ constructor(@Inject(Db) private db:Db,@Inject(Execution) private execution:Execution){}
+ onModuleInit(){this.timer=setInterval(()=>void this.tick(),5000);this.timer.unref();}
+ onModuleDestroy(){if(this.timer) clearInterval(this.timer);}
+ static async queue(q:Query, attemptId:string) {
+  await q("INSERT INTO jobs(id,kind,data) VALUES($1,'grade',$2) ON CONFLICT(id) DO NOTHING",['grade:'+attemptId,JSON.stringify({attemptId})]);
+ }
+ async gradeAttempt(id:string) {
+  const [attempt]=await this.db.query('SELECT * FROM attempts WHERE id=$1',[id]);
+  if(!attempt) return;
+  const assessment=await this.db.doc(attempt.assessment_id);
+  if(!assessment) return;
+  let pending=false,total=0,max=0;const results:Record<string,any>={};
+  for(const q of (attempt.paper || assessment.data.questions)) {
+   max+=q.points;
+   if(q.type==='coding' && attempt.answers[q.id]?.code && !this.execution.configured()) {pending=true;results[q.id]={pending:true,max:q.points};continue;}
+   const result=await this.execution.grade(q,attempt.answers[q.id]); results[q.id]=result;total+=result.points;
+  }
+  await this.db.transaction(async q=>{
+   await q('UPDATE attempts SET score=$1,results=$2,grading_status=$3 WHERE id=$4',[max?Math.round(total/max*100):0,JSON.stringify({questions:results,gradingVersion:assessment.data.version,total,max}),pending?'awaiting_runner':'graded',id]);
+   if(!pending) {
+    await q("SELECT id FROM documents WHERE kind='progress' AND owner_id=$1 AND class_id=$2 FOR UPDATE",[attempt.user_id,attempt.class_id]);
+    await q(`UPDATE documents SET data=jsonb_set(data,'{assessmentScore}',(SELECT to_jsonb(round(avg(score))) FROM attempts WHERE user_id=$1 AND class_id=$2 AND grading_status='graded')),updated_at=now() WHERE kind='progress' AND owner_id=$1 AND class_id=$2`,[attempt.user_id,attempt.class_id]);
+   }
+  });
+  return pending?'waiting_runner':'done';
+ }
+ async tick(){
+  if(this.busy)return;this.busy=true;
+  try {
+   await this.db.transaction(async q=>{
+    const expired=await q("UPDATE attempts SET submitted_at=deadline,grading_status='queued' WHERE submitted_at IS NULL AND deadline<=now() RETURNING id");
+    for(const row of expired) await Grading.queue(q,row.id);
+   });
+   // Abandoned leases can be retried after a process restart.
+   await this.db.query("UPDATE jobs SET status='queued',updated_at=now() WHERE status='running' AND updated_at<now()-interval '5 minutes'");
+   if(this.execution.configured()) await this.db.query("UPDATE jobs SET status='queued',updated_at=now() WHERE status='waiting_runner' AND kind='grade'");
+   for(let count=0;count<12;count++){
+    const claimed=await this.db.transaction(async q=>{
+     const [job]=await q("SELECT * FROM jobs WHERE status='queued' AND updated_at<=now() AND kind='grade' ORDER BY updated_at LIMIT 1 FOR UPDATE SKIP LOCKED");
+     if(job) await q("UPDATE jobs SET status='running',updated_at=now() WHERE id=$1",[job.id]);
+     return job;
+    });
+    if(!claimed)break;
+
+    try {
+     const status=await this.gradeAttempt(claimed.data.attemptId);
+     await this.db.query('UPDATE jobs SET status=$2,updated_at=now() WHERE id=$1',[claimed.id,status||'done']);
+    }
+    catch (error){
+     if(error instanceof ServiceUnavailableException){
+      await this.db.query("UPDATE jobs SET status='queued',updated_at=now()+interval '30 seconds' WHERE id=$1",[claimed.id]);
+      break;
+     }
+     await this.db.query("UPDATE attempts SET grading_status='grading_failed' WHERE id=$1",[claimed.data.attemptId]);await this.db.query("UPDATE jobs SET status='failed',error='Execution unavailable.',updated_at=now() WHERE id=$1",[claimed.id]);}
+   }
+   await this.db.query("DELETE FROM documents WHERE kind='announcement' AND (data->>'expiresAt')::timestamptz<=now() AND coalesce(jsonb_array_length(data->'attachments'),0)=0");
+   await this.db.query('DELETE FROM sessions WHERE expires_at<=now()');
+   await this.db.query('DELETE FROM password_tokens WHERE expires_at<=now()');
+  } catch(e:any){console.error('Background processing failed:',e.message);} finally {this.busy=false;}
+ }
+}

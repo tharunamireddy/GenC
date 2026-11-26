@@ -1,0 +1,54 @@
+'use client';
+import {useStudioAutocomplete} from './studio-preferences';
+import dynamic from 'next/dynamic';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {CheckCheck,Code2,Play,Send,Terminal,Trophy} from 'lucide-react';
+import {QuestionBadges} from './question-badges';
+import {post} from '@/lib/api';
+import {Button,ErrorMessage,Modal} from './ui';
+const Editor=dynamic(()=>import('./code-editor'),{ssr:false});
+
+export type Challenge={type?:string;options?:string[];difficulty?:string;company?:{name:string;sourceUrl:string};starterCode?:string;inputFormat?:string;outputFormat?:string;constraints?:string;id:string;title:string;topic?:string;prompt:string;language:string;points:number;samples:{input:string;output:string}[]};
+type Result={passed:number;total:number;awarded:number;complete:boolean};
+export function PracticeChallenge({question,userId,onClose,onComplete,preview=false,children,workspace=false}:{question:Challenge;workspace?:boolean;children?:ReactNode;preview?:boolean;userId:string;onClose:()=>void;onComplete:()=>void}){
+ const [choice,setChoice]=useState<number|null>(null);
+ const mcq=question.type==='mcq';
+ const key='genc.practice.'+userId+'.'+question.id;
+ const [code,setCode]=useState(()=>{try{return sessionStorage.getItem(key)??question.starterCode??'';}catch{return question.starterCode||'';}});
+ const [stdin,setStdin]=useState(question.samples?.[0]?.input||''),[assist,setAssist]=useStudioAutocomplete(userId);
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[output,setOutput]=useState<string|null>(null),[result,setResult]=useState<Result|null>(null);
+ const pending=useRef(false);
+ useEffect(()=>{try{sessionStorage.setItem(key,code);}catch{/* The editor can work without local storage. */}},[key,code]);
+ async function execute(submit:boolean){
+  if(pending.current||(mcq?choice===null:!code.trim()))return;
+  pending.current=true;setBusy(true);setOutput(null);setResult(null);setError('');
+  try{
+   const path='/practice/'+encodeURIComponent(question.id);
+   if(submit){
+    const graded=await post<Result>(path+'/submit',mcq?{choice}:{code});setResult(graded);if(graded.complete&&!preview)onComplete();
+   }else{
+    const run=await post<{stdout:string;stderr:string;status:string}>(path+'/run',{code,stdin});
+    setOutput(run.stdout||run.status);setError(run.stderr);
+   }
+  }catch(e){setError((e as Error).message);}finally{pending.current=false;setBusy(false);}
+ }
+ return <Modal title={question.title} className={workspace?(mcq?'knowledge-workspace':'coding-workspace'):''} onClose={onClose}>
+ <div className={workspace?'challenge-layout':''}><section className="challenge-description">
+ <div className="challenge-meta"><QuestionBadges question={question}/><span>{question.points} points</span></div><p className="challenge-topic">{question.topic} · {mcq?'Knowledge check':question.language}</p>
+ <div className="challenge-problem"><h3>{mcq?'Choose your answer':'The challenge'}</h3>{question.prompt&&<p>{question.prompt}</p>}</div>
+ {([['Input format',question.inputFormat],['Output format',question.outputFormat],['Constraints',question.constraints]] as const).map(([label,value])=>value&&<div className="challenge-section" key={label}><h4>{label}</h4><p>{value}</p></div>)}
+ {!mcq&&question.samples.map((s,i)=><div className="challenge-example" key={i}><h4>Example {i+1}</h4><div><span>Input</span><pre>{s.input}</pre></div><div><span>Output</span><pre>{s.output}</pre></div></div>)}
+ {mcq&&<fieldset disabled={busy} className="knowledge-options"><legend className="sr-only">Choose an answer</legend>{question.options?.map((option,i)=><label className={choice===i?'chosen':''} key={i}><input type="radio" name={question.id} checked={choice===i} onChange={()=>setChoice(i)}/><span>{String.fromCharCode(65+i)}</span>{option}</label>)}</fieldset>}
+ </section>
+ <section className="challenge-solution">
+ {!mcq&&<><div className="challenge-file"><span><Code2 size={16}/>{question.language==='java'?'Main.java':question.language==='python'?'main.py':'index.js'}</span><small>Draft saved in this tab</small></div><div className="challenge-editor"><Editor label="Practice solution" language={question.language} value={code} onChange={setCode} assist={assist} readOnly={busy}/></div>
+ <div className="challenge-assist"><label><input type="checkbox" checked={assist} onChange={e=>setAssist(e.target.checked)}/>Autocomplete</label><span>{question.language}</span></div>
+ <div className="challenge-console"><label><Terminal size={15}/>Standard input<textarea className="studio-field" maxLength={16000} value={stdin} onChange={e=>setStdin(e.target.value)}/></label>
+ {output!==null&&<div className="challenge-output"><strong>Output</strong><pre>{output}</pre></div>}</div></>}
+ <div className="challenge-run-actions">{!mcq&&<Button variant="secondary" disabled={busy||!code.trim()} onClick={()=>void execute(false)}><Play size={15}/>Run code</Button>}<Button disabled={busy||(mcq?choice===null:!code.trim())} onClick={()=>void execute(true)}><Send size={15}/>{mcq?'Check answer':'Submit solution'}</Button></div>
+ {busy&&<p role="status" className="challenge-working">{mcq?'Checking your answer…':'Running your solution…'}</p>}
+ {result&&<div role="status" className={'challenge-result '+(result.complete?'passed':'retry')}>
+ {result.complete?<Trophy size={23}/>:<Terminal size={23}/>}<div><strong>{result.complete?(preview?'Test passed':result.awarded?`Nicely solved. +${result.awarded} points`:'Already solved. Keep practising.'):'Not quite yet.'}</strong><p>{mcq?(result.complete?'Correct answer.':'Try another answer when you are ready.'):`${result.passed} of ${result.total} hidden tests passed.`}</p></div></div>}
+ {error&&<ErrorMessage message={error}/>}</section></div>
+ <fieldset disabled={busy} className="practice-navigation">{children}</fieldset></Modal>;
+}

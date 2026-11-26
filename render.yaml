@@ -1,0 +1,47 @@
+# Repository root must contain package.json, frontend/, backend/ and this file.
+# Fictional demo only. Supply secrets through Render, never in this file.
+services:
+  - type: web
+    name: genc-demo-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: '4000'
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: PG_SSL
+        value: '1'
+      - key: DEMO_MODE
+        value: 'true'
+      - key: SEED_DEMO
+        value: 'true'
+      - key: GENC_LOCAL_RUNNER
+        value: 'false'
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_BUCKET
+        value: training-files
+  - type: web
+    name: genc-demo-web
+    runtime: docker
+    plan: free
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      - key: API_ORIGIN
+        sync: false
+      - key: PORT
+        value: '3000'

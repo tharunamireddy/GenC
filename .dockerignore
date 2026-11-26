@@ -1,0 +1,12 @@
+**/node_modules
+**/.next
+**/dist
+**/out
+**/.data
+**/.env
+**/.env.*
+**/*.log
+**/.git
+**/.DS_Store
+work
+docs
