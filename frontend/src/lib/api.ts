@@ -1,7 +1,15 @@
 let csrf='';
+const cache=new Map<string,{until:number;value:unknown}>();
+const pending=new Map<string,Promise<any>>();
+let generation=0;
+const ttl=(path:string)=>(path.startsWith('/practice/library?')||path.startsWith('/practice/question/'))?120000:/^\/authoring\/[^/]+\/syllabus$/.test(path)?60000:0;
+export function cachedValue<T>(path:string):T|null{const row=cache.get(path);return row&&row.until>Date.now()?row.value as T:null;}
+export function cacheValue(path:string,value:unknown){cache.set(path,{until:Date.now()+ttl(path),value});}
+export function clearApiCache(){generation++;cache.clear();pending.clear();}
+
 export class ApiError extends Error { constructor(message:string,public status:number){super(message);} }
-export function setCsrf(value:string){csrf=value;}
-export async function api<T=any>(path:string,options:RequestInit={}):Promise<T>{
+export function setCsrf(value:string){if(csrf!==value)clearApiCache();csrf=value;}
+async function request<T=any>(path:string,options:RequestInit={}):Promise<T>{
  const headers=new Headers(options.headers);
  if(options.body&&!(options.body instanceof FormData))headers.set('Content-Type','application/json');
  if(options.method && options.method!=='GET' && csrf)headers.set('x-csrf-token',csrf);
@@ -9,8 +17,17 @@ export async function api<T=any>(path:string,options:RequestInit={}):Promise<T>{
  try {response=await fetch(`/api${path}`,{...options,headers,credentials:'include',cache:'no-store'});}
  catch {throw new ApiError('We could not reach GenC. Check your connection and try again.',0);}
  const result=await response.json().catch(()=>({message:'The service is starting. Please retry in a moment.'}));
- if(!response.ok)throw new ApiError(result.message||'Something went wrong.',response.status);
+ if(!response.ok){if(response.status===401)clearApiCache();throw new ApiError(result.message||'Something went wrong.',response.status);}
  return result as T;
+}
+export function api<T=any>(path:string,options:RequestInit={}):Promise<T>{
+ const eligible=(!options.method||options.method==='GET')&&ttl(path)>0&&!options.signal;
+ if(!eligible){if(options.method&&options.method!=='GET'&&!path.startsWith('/practice/'))clearApiCache();return request<T>(path,options);}
+ const value=cachedValue<T>(path);if(value!==null)return Promise.resolve(value);
+ if(pending.has(path))return pending.get(path)!;
+ const epoch=generation;
+ const task=request<T>(path,options).then(value=>{if(epoch===generation)cacheValue(path,value);return value;}).finally(()=>{if(pending.get(path)===task)pending.delete(path);});
+ pending.set(path,task);return task;
 }
 export const post=<T=any>(path:string,body:unknown)=>api<T>(path,{method:'POST',body:JSON.stringify(body)});
 export type User={id:string,name:string,email:string,roll:string,role:string,baseRole:string,collegeId:string,classId:string|null,active:boolean,permissions:Record<string,unknown>};

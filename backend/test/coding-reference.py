@@ -7,7 +7,7 @@ def yn(value): return 'Yes' if value else 'No'
 def solve(q,s):
     key=q['group']; v=q['variant']-1; topic=q['topic']
     if topic in ['Number foundations','Decisions']:
-        a,b,c=map(int,s.split()); x,y,z=sorted([a,b,c]); aa,bb,cc=abs(a),abs(b),abs(c)
+        a,b,c=(list(map(int,s.split()))+[0,0,0])[:3]; x,y,z=sorted([a,b,c]); aa,bb,cc=abs(a),abs(b),abs(c)
         if topic=='Number foundations':
             values={
               'arithmetic':[a+b,a+b+c,a-b,a*b,a*b*c,a-b-c],

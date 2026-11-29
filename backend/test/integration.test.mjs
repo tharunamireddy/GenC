@@ -63,7 +63,7 @@ test('GenC first increment: authentication, persistence, authorization and demo 
   const late=await request(path+'/save',{...opts,body:{entry,revision:1,answers:{mcq1:1}}});
   assert.ok(late.data.submittedAt);await app.get(Grading).tick();
   const receipt=(await request(path,opts)).data.attempt;
-  assert.equal(receipt.status,'awaiting_runner');assert.equal(receipt.score,null);
+  assert.equal(receipt.status,'awaiting_browser');assert.equal(receipt.score,null);
   assert.deepEqual((await db.query('SELECT answers FROM attempts WHERE id=$1',[start.data.id]))[0].answers,answers);
  });
  await t.test('fullscreen entries survive retries, tab replacement and duplicate exit events',async()=>{

@@ -4,30 +4,36 @@ import dynamic from 'next/dynamic';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {CheckCheck,Code2,Play,Send,Terminal,Trophy} from 'lucide-react';
 import {QuestionBadges} from './question-badges';
+import {runOnDevice,checkOnDevice,type BrowserTests} from '@/lib/studio-runtime';
 import {post} from '@/lib/api';
 import {Button,ErrorMessage,Modal} from './ui';
 const Editor=dynamic(()=>import('./code-editor'),{ssr:false});
 
-export type Challenge={type?:string;options?:string[];difficulty?:string;company?:{name:string;sourceUrl:string};starterCode?:string;inputFormat?:string;outputFormat?:string;constraints?:string;id:string;title:string;topic?:string;prompt:string;language:string;points:number;samples:{input:string;output:string}[]};
+export type Challenge={type?:string;options?:string[];difficulty?:string;company?:{name:string;sourceUrl:string};starterCode?:string;inputFormat?:string;outputFormat?:string;constraints?:string;id:string;title:string;topic?:string;prompt:string;language:string;points:number;samples:{input:string;output:string;explanation?:string}[]};
 type Result={passed:number;total:number;awarded:number;complete:boolean};
-export function PracticeChallenge({question,userId,onClose,onComplete,preview=false,children,workspace=false}:{question:Challenge;workspace?:boolean;children?:ReactNode;preview?:boolean;userId:string;onClose:()=>void;onComplete:()=>void}){
+export function PracticeChallenge({question,userId,onClose,onComplete,preview=false,children,workspace=false}:{question:Challenge;workspace?:boolean;children?:ReactNode;preview?:boolean;userId:string;onClose:()=>void;onComplete:(result?:Result)=>void}){
  const [choice,setChoice]=useState<number|null>(null);
  const mcq=question.type==='mcq';
  const key='genc.practice.'+userId+'.'+question.id;
  const [code,setCode]=useState(()=>{try{return sessionStorage.getItem(key)??question.starterCode??'';}catch{return question.starterCode||'';}});
  const [stdin,setStdin]=useState(question.samples?.[0]?.input||''),[assist,setAssist]=useStudioAutocomplete(userId);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[output,setOutput]=useState<string|null>(null),[result,setResult]=useState<Result|null>(null);
- const pending=useRef(false);
+ const pending=useRef(false),controller=useRef<AbortController|null>(null);
+ useEffect(()=>()=>controller.current?.abort(),[]);
  useEffect(()=>{try{sessionStorage.setItem(key,code);}catch{/* The editor can work without local storage. */}},[key,code]);
  async function execute(submit:boolean){
   if(pending.current||(mcq?choice===null:!code.trim()))return;
   pending.current=true;setBusy(true);setOutput(null);setResult(null);setError('');
   try{
    const path='/practice/'+encodeURIComponent(question.id);
+   controller.current=new AbortController();
    if(submit){
-    const graded=await post<Result>(path+'/submit',mcq?{choice}:{code});setResult(graded);if(graded.complete&&!preview)onComplete();
+    let browserResult;
+    if(!mcq){const tests=await post<BrowserTests>(path+'/browser-tests',{code});browserResult=await checkOnDevice(tests,code,controller.current.signal);}
+    const graded=await post<Result>(path+'/submit',mcq?{choice}:{code,browserResult});
+    if(browserResult){setError(browserResult.diagnostic);browserResult.outputs.length=0;}setResult(graded);if(graded.complete&&!preview)onComplete(graded);
    }else{
-    const run=await post<{stdout:string;stderr:string;status:string}>(path+'/run',{code,stdin});
+    const run=await runOnDevice(question.language as 'python'|'java'|'javascript',code,stdin,controller.current.signal);
     setOutput(run.stdout||run.status);setError(run.stderr);
    }
   }catch(e){setError((e as Error).message);}finally{pending.current=false;setBusy(false);}
@@ -37,7 +43,7 @@ export function PracticeChallenge({question,userId,onClose,onComplete,preview=fa
  <div className="challenge-meta"><QuestionBadges question={question}/><span>{question.points} points</span></div><p className="challenge-topic">{question.topic} · {mcq?'Knowledge check':question.language}</p>
  <div className="challenge-problem"><h3>{mcq?'Choose your answer':'The challenge'}</h3>{question.prompt&&<p>{question.prompt}</p>}</div>
  {([['Input format',question.inputFormat],['Output format',question.outputFormat],['Constraints',question.constraints]] as const).map(([label,value])=>value&&<div className="challenge-section" key={label}><h4>{label}</h4><p>{value}</p></div>)}
- {!mcq&&question.samples.map((s,i)=><div className="challenge-example" key={i}><h4>Example {i+1}</h4><div><span>Input</span><pre>{s.input}</pre></div><div><span>Output</span><pre>{s.output}</pre></div></div>)}
+ {!mcq&&question.samples.map((s,i)=><div className="challenge-example" key={i}><h4>Example {i+1}</h4><div><span>Input</span><pre>{s.input}</pre></div><div><span>Output</span><pre>{s.output}</pre></div>{s.explanation&&<div className="challenge-explanation"><span>Explanation</span><p>{s.explanation}</p></div>}</div>)}
  {mcq&&<fieldset disabled={busy} className="knowledge-options"><legend className="sr-only">Choose an answer</legend>{question.options?.map((option,i)=><label className={choice===i?'chosen':''} key={i}><input type="radio" name={question.id} checked={choice===i} onChange={()=>setChoice(i)}/><span>{String.fromCharCode(65+i)}</span>{option}</label>)}</fieldset>}
  </section>
  <section className="challenge-solution">

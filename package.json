@@ -8,6 +8,7 @@
     "build": "pnpm --dir backend build && pnpm --dir frontend build",
     "test": "pnpm --dir backend test",
     "typecheck": "pnpm --dir backend typecheck && pnpm --dir frontend typecheck",
-    "test:load": "pnpm --dir backend build && node backend/test/load.mjs"
+    "test:load": "pnpm --dir backend build && node backend/test/load.mjs",
+    "test:client": "node --test frontend/test/*.test.mjs"
   }
 }

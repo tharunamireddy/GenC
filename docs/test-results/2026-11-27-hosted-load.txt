@@ -1,0 +1,8 @@
+{"phase":"preflight","base":"https://gen-c-seven.vercel.app","identities":3,"executionConfigured":false,"assessmentCount":2}
+{"phase":"mixed-authenticated-reads","concurrency":1,"requests":3,"statuses":{"200":3},"p50Ms":1662,"p95Ms":1936,"maxMs":1936,"elapsedMs":7369}
+{"phase":"mixed-authenticated-reads","concurrency":5,"requests":15,"statuses":{"200":15},"p50Ms":920,"p95Ms":2211,"maxMs":2211,"elapsedMs":8492}
+{"phase":"mixed-authenticated-reads","concurrency":15,"requests":45,"statuses":{"200":45},"p50Ms":744,"p95Ms":2046,"maxMs":2067,"elapsedMs":8949}
+{"phase":"mixed-authenticated-reads","concurrency":30,"requests":90,"statuses":{"200":90},"p50Ms":1347,"p95Ms":3172,"maxMs":3187,"elapsedMs":12447}
+{"phase":"mixed-authenticated-reads","concurrency":60,"requests":180,"statuses":{"200":180},"p50Ms":2316,"p95Ms":5662,"maxMs":6178,"elapsedMs":20435}
+STOP: error rate above 1% or p95 above 5 seconds. No higher stage will run.
+{"phase":"finished","healthy":false,"scope":"HTTP reads using three demo users; not browser execution or distinct-student exam capacity"}

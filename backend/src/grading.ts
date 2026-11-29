@@ -1,3 +1,4 @@
+import {BrowserGrading} from './browser-grading';
 import { Injectable, Inject, ServiceUnavailableException, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { Db, Query } from './db';
 import { Execution } from './execution';
@@ -9,7 +10,7 @@ export const sanitizeAssessment=(a:any)=>({...a.data,id:a.id,classId:a.class_id,
 export class Grading implements OnModuleInit,OnModuleDestroy {
  private timer?:NodeJS.Timeout;
  private busy=false;
- constructor(@Inject(Db) private db:Db,@Inject(Execution) private execution:Execution){}
+ constructor(@Inject(Db) private db:Db,@Inject(Execution) private execution:Execution,@Inject(BrowserGrading) private browser:BrowserGrading){}
  onModuleInit(){this.timer=setInterval(()=>void this.tick(),5000);this.timer.unref();}
  onModuleDestroy(){if(this.timer) clearInterval(this.timer);}
  static async queue(q:Query, attemptId:string) {
@@ -23,17 +24,19 @@ export class Grading implements OnModuleInit,OnModuleDestroy {
   let pending=false,total=0,max=0;const results:Record<string,any>={};
   for(const q of (attempt.paper || assessment.data.questions)) {
    max+=q.points;
-   if(q.type==='coding' && attempt.answers[q.id]?.code && !this.execution.configured()) {pending=true;results[q.id]={pending:true,max:q.points};continue;}
+   const browserResult=attempt.results?.browser?.[q.id];
+   if(q.type==='coding'&&this.browser.matches(browserResult,q,attempt.answers[q.id]?.code)){results[q.id]=browserResult;total+=browserResult.points;continue;}
+   if(q.type==='coding' && attempt.answers[q.id]?.code) {pending=true;results[q.id]={pending:true,max:q.points};continue;}
    const result=await this.execution.grade(q,attempt.answers[q.id]); results[q.id]=result;total+=result.points;
   }
   await this.db.transaction(async q=>{
-   await q('UPDATE attempts SET score=$1,results=$2,grading_status=$3 WHERE id=$4',[max?Math.round(total/max*100):0,JSON.stringify({questions:results,gradingVersion:assessment.data.version,total,max}),pending?'awaiting_runner':'graded',id]);
+   await q("UPDATE attempts SET score=$1,results=$2::jsonb || jsonb_build_object('browser',coalesce(results->'browser','{}'::jsonb)),grading_status=$3 WHERE id=$4",[max?Math.round(total/max*100):0,JSON.stringify({browser:attempt.results?.browser,verification:Object.values(results).some((r:any)=>r.verification==='browser')?'browser':'server',questions:results,gradingVersion:assessment.data.version,total,max}),pending?'awaiting_browser':'graded',id]);
    if(!pending) {
     await q("SELECT id FROM documents WHERE kind='progress' AND owner_id=$1 AND class_id=$2 FOR UPDATE",[attempt.user_id,attempt.class_id]);
     await q(`UPDATE documents SET data=jsonb_set(data,'{assessmentScore}',(SELECT to_jsonb(round(avg(score))) FROM attempts WHERE user_id=$1 AND class_id=$2 AND grading_status='graded')),updated_at=now() WHERE kind='progress' AND owner_id=$1 AND class_id=$2`,[attempt.user_id,attempt.class_id]);
    }
   });
-  return pending?'waiting_runner':'done';
+  return pending?'waiting_browser':'done';
  }
  async tick(){
   if(this.busy)return;this.busy=true;
@@ -65,6 +68,7 @@ export class Grading implements OnModuleInit,OnModuleDestroy {
      await this.db.query("UPDATE attempts SET grading_status='grading_failed' WHERE id=$1",[claimed.data.attemptId]);await this.db.query("UPDATE jobs SET status='failed',error='Execution unavailable.',updated_at=now() WHERE id=$1",[claimed.id]);}
    }
    await this.db.query("DELETE FROM documents WHERE kind='announcement' AND (data->>'expiresAt')::timestamptz<=now() AND coalesce(jsonb_array_length(data->'attachments'),0)=0");
+   await this.db.query("DELETE FROM documents WHERE kind='browser_ticket' AND (data->>'expiresAt')::bigint<$1",[Date.now()]);
    await this.db.query('DELETE FROM sessions WHERE expires_at<=now()');
    await this.db.query('DELETE FROM password_tokens WHERE expires_at<=now()');
   } catch(e:any){console.error('Background processing failed:',e.message);} finally {this.busy=false;}

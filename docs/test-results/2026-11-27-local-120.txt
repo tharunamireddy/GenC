@@ -1,0 +1,14 @@
+$ pnpm --dir backend build && node backend/test/load.mjs
+$ tsc -p tsconfig.json
+{"phase":"coding-practice-library","requests":120,"p50Ms":80,"p95Ms":130,"maxMs":134,"elapsedMs":146}
+{"phase":"start","requests":120,"p50Ms":191,"p95Ms":192,"maxMs":195,"elapsedMs":198}
+{"phase":"save-1","requests":120,"p50Ms":123,"p95Ms":124,"maxMs":124,"elapsedMs":127}
+{"phase":"save-2","requests":120,"p50Ms":74,"p95Ms":127,"maxMs":132,"elapsedMs":134}
+{"phase":"save-3","requests":120,"p50Ms":117,"p95Ms":117,"maxMs":117,"elapsedMs":119}
+{"phase":"retry-same-save","requests":120,"p50Ms":96,"p95Ms":97,"maxMs":97,"elapsedMs":99}
+{"phase":"disconnect-leave","requests":120,"p50Ms":113,"p95Ms":114,"maxMs":114,"elapsedMs":115}
+{"phase":"reconnect-after-api-restart","requests":120,"p50Ms":82,"p95Ms":137,"maxMs":142,"elapsedMs":144}
+{"phase":"submit","requests":120,"p50Ms":118,"p95Ms":118,"maxMs":120,"elapsedMs":121}
+{"phase":"retry-submit","requests":120,"p50Ms":86,"p95Ms":87,"maxMs":87,"elapsedMs":88}
+{"phase":"grading-drain","elapsedMs":49607,"total":120,"correct":120}
+PASS 120 authenticated students, coding library reads, durable restart recovery, one re-entry, idempotent saves and submissions, correct final grades

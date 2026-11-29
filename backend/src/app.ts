@@ -1,3 +1,4 @@
+import {BrowserGrading} from './browser-grading';
 import {PracticeLibrary,libraryQuestions} from './practice-library';
 import {QuestionPool} from './question-pool';
 import {Settings} from './settings';
@@ -167,5 +168,5 @@ export class AppController {
  }
 }
 
-@Module({controllers:[AppController,AssessmentAttempts,AssessmentSchedules,PracticeLibrary,Practice,Attendance,Onboarding,Authoring,Classroom,Certificates,Readiness,Calendar,Corrections,Settings],providers:[Db,Seed,QuestionPool,Security,Execution,Grading,Files,Mail]})
+@Module({controllers:[AppController,AssessmentAttempts,AssessmentSchedules,PracticeLibrary,Practice,Attendance,Onboarding,Authoring,Classroom,Certificates,Readiness,Calendar,Corrections,Settings],providers:[BrowserGrading,Db,Seed,QuestionPool,Security,Execution,Grading,Files,Mail]})
 export class AppModule {}

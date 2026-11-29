@@ -1,3 +1,4 @@
+import {BrowserGrading} from './browser-grading';
 import {sanitizeQuestion} from './grading';
 import {BadRequestException,Body,Controller,ForbiddenException,Get,ConflictException,Inject,NotFoundException,Param,Post,Req} from '@nestjs/common';
 import {Request} from 'express';
@@ -9,7 +10,7 @@ import {Security} from './security';
 const program=z.string().min(1).max(40000);
 @Controller('practice')
 export class Practice {
- constructor(@Inject(Db) private db:Db,@Inject(Security) private security:Security,@Inject(Execution) private execution:Execution){}
+ constructor(@Inject(Db) private db:Db,@Inject(Security) private security:Security,@Inject(Execution) private execution:Execution,@Inject(BrowserGrading) private browser:BrowserGrading){}
  private async journey(req:Request,move?:{from:string|null;revision:number;action:'similar'|'next'|'review';target?:string}){
   const user=await this.security.session(req,!!move);
   if(user.role!=='student')throw new ForbiddenException();
@@ -43,6 +44,12 @@ export class Practice {
    if(initial||move)await q('UPDATE documents SET data=$2,updated_at=now() WHERE id=$1',[row.id,JSON.stringify({...row.data,practiceJourney:state})]);
    return {...state,completed,practiceScore:row.data.practiceScore||0,questions:items.map(v=>({id:v.id,...sanitizeQuestion(v.data)}))};
   });
+ }
+ @Get('progress') async progress(@Req() req:Request){
+  const user=await this.security.session(req);if(user.role!=='student')throw new ForbiddenException();
+  await this.security.classAccess(user,user.class_id,'practice');
+  const [row]=await this.db.query("SELECT data FROM documents WHERE kind='progress' AND owner_id=$1 AND class_id=$2",[user.id,user.class_id]);
+  return row?.data||{};
  }
  @Get('path') async path(@Req() req:Request){return this.journey(req);}
  @Post('path/move') async move(@Req() req:Request,@Body() body:unknown){
@@ -84,13 +91,18 @@ export class Practice {
   const input=z.object({code:program,stdin:z.string().max(16000)}).parse(body);
   return this.execution.run(item.data.language,input.code,input.stdin);
  }
+ @Post(':id/browser-tests') async browserTests(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
+  const {item,user}=await this.challenge(req,id);
+  const {code}=z.object({code:program}).parse(body);
+  return this.browser.issue(user.id,'practice:'+id,{...item.data,id},code);
+ }
  @Post(':id/submit') async submit(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
   const {item,user}=await this.challenge(req,id);
   const choice=item.data.type==='mcq';
   if(!choice&&!item.data.tests?.length)throw new BadRequestException('This challenge has no grading cases yet.');
   const answer=choice?z.object({choice:z.number().int().min(0).max(item.data.options.length-1)}).parse(body).choice:
    {...z.object({code:program}).parse(body),language:item.data.language};
-  const {passed,total}=await this.execution.grade(item.data,answer);
+  const {passed,total}=!choice&&(body as any).browserResult?await this.browser.verify(user.id,'practice:'+id,{...item.data,id},(answer as any).code,(body as any).browserResult):await this.execution.grade(item.data,answer);
   if(user.role!=='student')return {passed,total,awarded:0,complete:passed===total};
   if(passed!==total)return {passed,total,awarded:0,complete:false};
   return this.db.transaction(async q=>{
@@ -109,7 +121,7 @@ export class Practice {
    const activeDates=new Set(activity.filter(a=>a.count>0).map(a=>a.date));
    let streak=0;
    for(let day=Date.parse(date+'T00:00:00Z');activeDates.has(new Date(day).toISOString().slice(0,10));day-=86400000)streak++;
-   const updated={...progress,[field]:[...completed,id],practiceScore:(progress.practiceScore||0)+item.data.points,streak,activity:activity.slice(-365)};
+   const updated={...progress,[field]:[...completed,id],practiceScore:(progress.practiceScore||0)+item.data.points,streak,activity:activity.slice(-365),...(!choice&&(body as any).browserResult?{practiceVerification:'browser'}:{})};
    await q('UPDATE documents SET data=$2,updated_at=now() WHERE id=$1',[row.id,JSON.stringify(updated)]);
    return {passed,total,awarded:item.data.points,complete:true};
   });

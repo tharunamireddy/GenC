@@ -2,7 +2,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArrowRight,ArrowUpRight,BookOpen,Braces,Check,CheckCheck,ChevronRight,Code2,Layers3,ListFilter,Play,Search,Shuffle,Target,Trophy,X} from 'lucide-react';
-import {api,post} from '@/lib/api';
+import {api,post,cachedValue,cacheValue} from '@/lib/api';
 import {Button,ErrorMessage} from './ui';
 import {VelocityTabs} from './velocity-tabs';
 import {PracticeChallenge,type Challenge} from './practice-challenge';
@@ -12,10 +12,10 @@ type Group={id:string;topic:string;title:string;description:string;difficulty:st
 type Library={type:'coding'|'mcq';language:string|null;course:string;score:number;solved:number;total:number;cursor:string|null;groups:Group[]};
 const topicMarks=['01','02','03','04','05','06','07','08'];
 export function PracticePath({userId,onComplete}:{userId:string;onComplete:()=>void}){
- const [mode,setMode]=useState<'coding'|'mcq'>('coding'),[library,setLibrary]=useState<Library|null>(null),[topic,setTopic]=useState(''),[search,setSearch]=useState(''),[difficulty,setDifficulty]=useState('');
+ const [mode,setMode]=useState<'coding'|'mcq'>('coding'),[library,setLibrary]=useState<Library|null>(()=>cachedValue('/practice/library?type=coding')),[topic,setTopic]=useState(''),[search,setSearch]=useState(''),[difficulty,setDifficulty]=useState('');
  const [question,setQuestion]=useState<Challenge|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const pending=useRef(false),request=useRef(0);
- useEffect(()=>{let active=true;setLibrary(null);setError('');setSearch('');setDifficulty('');api<Library>('/practice/library?type='+mode).then(value=>{if(active){setLibrary(value);setTopic(value.groups.find(g=>g.variants.some(v=>v.id===value.cursor))?.topic||value.groups[0]?.topic||'');}}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;request.current++;};},[mode]);
+ useEffect(()=>{let active=true;setLibrary(cachedValue('/practice/library?type='+mode));setError('');setSearch('');setDifficulty('');api<Library>('/practice/library?type='+mode).then(value=>{if(active){setLibrary(value);setTopic(value.groups.find(g=>g.variants.some(v=>v.id===value.cursor))?.topic||value.groups[0]?.topic||'');}}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;request.current++;};},[mode]);
  const topics=useMemo(()=>[...new Set(library?.groups.map(g=>g.topic)||[])],[library]);
  const currentGroup=library?.groups.find(g=>g.variants.some(v=>v.id===question?.id));
  const currentIndex=library?.groups.findIndex(g=>g.id===currentGroup?.id&&g.topic===currentGroup?.topic)??-1;
@@ -26,10 +26,15 @@ export function PracticePath({userId,onComplete}:{userId:string;onComplete:()=>v
  const resume=library?.groups.find(g=>g.variants.some(v=>v.id===library.cursor));
  async function open(id:string){
   if(pending.current)return;pending.current=true;setBusy(true);setError('');const serial=++request.current;
-  try{const value=await post<Challenge>('/practice/library/open',{id});if(serial===request.current){setQuestion(value);setLibrary(old=>old?{...old,cursor:id}:old);}}
+  try{const value=cachedValue<Challenge>('/practice/question/'+id)||await post<Challenge>('/practice/library/open',{id});cacheValue('/practice/question/'+id,value);if(serial===request.current){setQuestion(value);setLibrary(old=>{if(!old)return old;const updated={...old,cursor:id};cacheValue('/practice/library?type='+mode,updated);return updated;});}}
   catch(e){setError((e as Error).message);}finally{pending.current=false;setBusy(false);}
  }
- async function completed(){onComplete();try{const value=await api<Library>('/practice/library?type='+mode);setLibrary(old=>old?.type===value.type?value:old);}catch(e){setError((e as Error).message);}}
+ function completed(result?:{awarded:number;complete:boolean}){
+  if(!library||!question||!result)return;
+  const wasSolved=library.groups.some(g=>g.variants.some(v=>v.id===question.id&&v.solved));
+  const value={...library,score:library.score+result.awarded,solved:library.solved+(wasSolved?0:1),groups:library.groups.map(g=>({...g,variants:g.variants.map(v=>v.id===question.id?{...v,solved:true}:v)}))};
+  setLibrary(value);cacheValue('/practice/library?type='+mode,value);onComplete();
+ }
  function advance(){if(nextGroup){setTopic(nextGroup.topic);void open(nextGroup.variants[0].id);}else{setQuestion(null);setNotice('You reached the end of this track. Your solved questions are saved; return to any challenge whenever you want.');}}
  const navigation=<div className="lab-navigation">{mode==='coding'&&<div className="lab-version-list" aria-label="Question versions">{currentGroup?.variants.map((v,i)=><button key={v.id} type="button" disabled={busy} className={question?.id===v.id?'selected':''} aria-pressed={question?.id===v.id} aria-label={i===0?'Main question':`Similar question ${i}`} onClick={()=>void open(v.id)}>{v.solved?<Check size={13}/>:i===0?'01':String(i+1).padStart(2,'0')}</button>)}<span>Main + 5 similar</span></div>}<div className="lab-navigation-actions">{mode==='coding'&&<Button variant="secondary" disabled={busy} onClick={()=>{if(currentGroup)void open(currentGroup.variants[(variantIndex+1)%currentGroup.variants.length].id);}}><Shuffle size={15}/>Similar question</Button>}<Button disabled={busy} onClick={advance}>{!nextGroup?'Back to practice':nextGroup.topic!==currentGroup?.topic?'Next topic':'Next challenge'}<ArrowRight size={15}/></Button></div>{error&&<ErrorMessage message={error}/>}</div>;
  return <div className="practice-lab">
@@ -47,6 +52,6 @@ export function PracticePath({userId,onComplete}:{userId:string;onComplete:()=>v
  <div className="lab-card-grid">{visible.map(g=>{const solved=g.variants.filter(v=>v.solved).length,done=solved===g.variants.length,order=topicGroups.indexOf(g)+1;return <article className={'lab-card'+(done?' is-complete':'')} key={g.topic+g.id}><div className="lab-card-top"><span className="lab-card-symbol">{done?<CheckCheck size={21}/>:mode==='coding'?<Braces size={21}/>:<BookOpen size={21}/>}</span><QuestionBadges question={g}/></div><div className="lab-card-body"><span className="lab-card-number">CHALLENGE {String(order).padStart(2,'0')}</span><h3>{g.title}</h3>{g.description&&<p>{g.description}</p>}</div><div className="lab-card-progress" aria-label={`${solved} of ${g.variants.length} versions solved`}>{g.variants.map(v=><span key={v.id} className={v.solved?'solved':''}/>)}</div><div className="lab-card-bottom"><small>{solved}/{g.variants.length} solved <span>·</span> +{g.points} pts{mode==='coding'?' each':''}</small><button aria-label={`${done?'Review':solved?'Continue':'Start'} ${g.title}`} disabled={busy} onClick={()=>void open((g.variants.find(v=>!v.solved)||g.variants[0]).id)}>{done?'Review':solved?'Continue':'Start'}<ArrowRight size={15}/></button></div></article>;})}</div>
  {!visible.length&&<div className="lab-empty"><Search size={28}/><h3>No matching challenges</h3><p>Try another title or difficulty.</p><Button variant="secondary" onClick={()=>{setSearch('');setDifficulty('');}}>Clear filters</Button></div>}
  </section></div></>}
- {question&&createPortal(<PracticeChallenge workspace key={question.id} question={question} userId={userId} onClose={()=>{if(!busy)setQuestion(null);}} onComplete={()=>void completed()}>{navigation}</PracticeChallenge>,document.body)}
+ {question&&createPortal(<PracticeChallenge workspace key={question.id} question={question} userId={userId} onClose={()=>{if(!busy)setQuestion(null);}} onComplete={completed}>{navigation}</PracticeChallenge>,document.body)}
  </div>;
 }

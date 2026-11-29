@@ -1,0 +1,5 @@
+{"phase":"preflight","base":"https://gen-c-seven.vercel.app","identities":3,"executionConfigured":false,"assessmentCount":2}
+{"phase":"mixed-authenticated-reads","concurrency":1,"requests":3,"statuses":{"200":3},"p50Ms":462,"p95Ms":1296,"maxMs":1296,"elapsedMs":5205}
+{"phase":"created-demo-fixture","paperId":"5fcb2acd-75b1-4367-8016-8889dabc0ec9","examId":"schedule-coordinator-4adb58eb-534d-4726-8baf-e7e81befbd12-cse-a","title":"Load test 2026-11-26T18:35:48.106Z"}
+{"phase":"assessment-smoke","passed":true,"gradingWaitMs":3637,"note":"One demo student; fixture retained for inspection"}
+{"phase":"finished","healthy":true,"scope":"HTTP reads using three demo users; not browser execution or distinct-student exam capacity"}

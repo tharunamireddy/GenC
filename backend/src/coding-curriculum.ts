@@ -1,6 +1,6 @@
 // Original, deterministic GenC coding drills. Evaluators never leave the server.
 // Six related tasks per family: one main question and five practice variations.
-type Variant=[string,string,(input:string)=>string|number];
+type Variant=[string,string,(input:string)=>string|number,{arity:number;inputs:string[];format:string;constraints:string;explain:(input:string,output:string)=>string}?];
 export type CodingFamily={id:string;topic:string;title:string;format:string;constraints:string;inputs:string[];variants:Variant[]};
 export const codingFamilies:CodingFamily[]=[];
 const ns=(s:string)=>s.trim()?s.trim().split(/\s+/).map(Number):[];
@@ -19,7 +19,19 @@ const textInputs=['abracadabra','a','aaaa','level','algorithm','xyzzyx'];
 function family(topic:string,id:string,title:string,format:string,constraints:string,inputs:string[],variants:Variant[]){
  if(variants.length!==6)throw new Error(id+' must have six versions');codingFamilies.push({topic,id,title,format,constraints,inputs,variants});
 }
-function numeric(id:string,title:string,rules:[string,string,(a:number,b:number,c:number)=>number|string][]){family('Number foundations',id,title,'Three space-separated integers a, b and c.','−100 ≤ a, b, c ≤ 100. All results fit in a signed 64-bit integer.',numericInputs,rules.map(([name,p,f])=>[name,p,s=>f(...ns(s) as [number,number,number])]));}
+function numberVariant(name:string,instruction:string,solve:(...values:number[])=>number|string,arity:number,decision=false):Variant{
+ const names=['a','b','c'].slice(0,arity);
+ const candidates=[...numericInputs,'-100 100 0','100 -100 1','15 5 3','2 2 3','3 4 5','-1 0 1','11 9 10','30 40 50','10 20 30','99 100 98','9 9 9','-99 99 0'];
+ const inputs=[...new Set(candidates.map(input=>ns(input).slice(0,arity).join(' ')))];
+ // Boolean examples demonstrate both outcomes rather than two copies of one branch.
+ if(decision){const positive=inputs.find(input=>solve(...ns(input))==='Yes'),negative=inputs.find(input=>solve(...ns(input))==='No');if(positive&&negative)inputs.splice(0,inputs.length,positive,negative,...inputs.filter(s=>s!==positive&&s!==negative));}
+ return [name,instruction,s=>solve(...ns(s)),{arity,inputs,format:arity===1?'One integer a.':`${arity===2?'Two':'Three'} space-separated integers ${names.join(', ')}.`,constraints:`Each input integer is between -100 and 100, inclusive. ${decision?'Print exactly Yes or No.':'Use integer arithmetic; results fit in a signed 64-bit integer. floor(x) rounds down and ceil(x) rounds up, including for negative values.'}`,explain:(input,output)=>{
+  const values=ns(input),given=names.map((name,i)=>`${name} = ${values[i]}`).join(', ');
+  const expression=instruction;
+  return `For ${given}: ${expression} The output is ${output}.`;
+ }}];
+}
+function numeric(id:string,title:string,rules:[string,string,(a:number,b:number,c:number)=>number|string][]){family('Number foundations',id,title,'','',[],rules.map(([name,p,f])=>numberVariant(name,p,(...values)=>f(...values as [number,number,number]),f.length)));}
 numeric('arithmetic','Arithmetic toolkit',[
  ['Add two values','Print a + b.',(a,b)=>a+b],['Add three values','Print a + b + c.',(a,b,c)=>a+b+c],['Signed difference','Print a - b.',(a,b)=>a-b],['Multiply two values','Print a × b.',(a,b)=>a*b],['Multiply three values','Print a × b × c.',(a,b,c)=>a*b*c],['Subtract a sum','Print a - (b + c).',(a,b,c)=>a-b-c]]);
 numeric('squares','Squares and powers',[
@@ -41,7 +53,7 @@ numeric('weighted','Weighted totals',[
 numeric('integer-division','Integer division',[
  ['Halve an integer','Print floor(a/2), including for negative a.',a=>Math.floor(a/2)],['Divide by three','Print floor(a/3).',a=>Math.floor(a/3)],['Ceiling half','Print ceil(a/2).',a=>Math.ceil(a/2)],['Nonnegative remainder','Print the remainder of |a| divided by 3.',a=>Math.abs(a)%3],['Groups of five','Print ceil(|a|/5), the number of groups needed for |a| items.',a=>Math.ceil(Math.abs(a)/5)],['Quotient and remainder','Print floor(|a|/10) and |a| mod 10, separated by a space.',a=>out([Math.floor(Math.abs(a)/10),Math.abs(a)%10])]]);
 
-function decision(id:string,title:string,rules:[string,string,(a:number,b:number,c:number)=>boolean][]){family('Decisions',id,title,'Three space-separated integers a, b and c.','−100 ≤ a, b, c ≤ 100. Print exactly Yes or No.',numericInputs,rules.map(([name,p,f])=>[name,p+' Print Yes when true, otherwise No.',s=>yes(f(...ns(s) as [number,number,number]))]));}
+function decision(id:string,title:string,rules:[string,string,(a:number,b:number,c:number)=>boolean][]){family('Decisions',id,title,'','',[],rules.map(([name,p,f])=>numberVariant(name,p+' Print Yes when the condition is true, otherwise No.',(...values)=>yes(f(...values as [number,number,number])),f.length,true)));}
 decision('signs','Signs and zero',[
  ['Positive value','Test whether a > 0.',a=>a>0],['Negative value','Test whether a < 0.',a=>a<0],['Zero value','Test whether a = 0.',a=>a===0],['Nonnegative value','Test whether a ≥ 0.',a=>a>=0],['Opposite signs','Test whether a and b have strictly opposite signs.',(a,b)=>a*b<0],['Same nonzero sign','Test whether a and b are both positive or both negative.',(a,b)=>a*b>0]]);
 decision('parity','Even and odd',[
@@ -66,7 +78,7 @@ decision('logical-rules','Combining conditions',[
 const sequences:[string,string,string,(n:number)=>number[]][]=[
  ['natural','Natural numbers','integers 1 through n',n=>range(n)],['even-sequence','Even numbers','the first n positive even integers',n=>range(n).map(i=>2*i)],['odd-sequence','Odd numbers','the first n positive odd integers',n=>range(n).map(i=>2*i-1)],['squares-sequence','Square numbers','1 squared through n squared',n=>range(n).map(i=>i*i)],['cubes-sequence','Cube numbers','1 cubed through n cubed',n=>range(n).map(i=>i**3)],['triangular','Triangular numbers','the first n triangular numbers, where term i = i(i+1)/2',n=>range(n).map(i=>i*(i+1)/2)],['fibonacci','Fibonacci numbers','the first n Fibonacci numbers starting 0, 1; each next term is the previous two added',n=>{const a:number[]=[];for(let i=0;i<n;i++)a.push(i<2?i:a[i-1]+a[i-2]);return a;}],['powers-two','Powers of two','2 to powers 0 through n-1',n=>range(n).map(i=>2**(i-1))],['multiples-three','Multiples of three','the first n positive multiples of 3',n=>range(n).map(i=>3*i)],['divisors','Divisors','all positive divisors of n in ascending order (empty when n=0)',n=>range(n).filter(i=>n%i===0)]
 ];
-for(const[id,title,description,sequence]of sequences)family('Loops & sequences',id,title,'One integer n.','0 ≤ n ≤ 20. Print EMPTY for an empty requested sequence; an empty sum is 0.',['5','0','1','2','7','10'],[
+for(const[id,title,description,sequence]of sequences)family('Loops & sequences',id,title,'One integer n.','0 ≤ n ≤ 20. Print EMPTY for an empty requested sequence; an empty sum is 0.',['5','0','1','2','7','10','20'],[
  ['Sequence total',`Build ${description}. Print the sum of its terms.`,s=>sum(sequence(+s))],
  ['List the terms',`Print ${description}, separated by single spaces.`,s=>out(sequence(+s))],
  ['Reverse the sequence',`Build ${description}. Print its terms in reverse order, separated by spaces.`,s=>out(sequence(+s).reverse())],
@@ -74,7 +86,8 @@ for(const[id,title,description,sequence]of sequences)family('Loops & sequences',
  ['Weighted total',`Build ${description}. Multiply the first term by 1, second by 2, and so on. Print their sum.`,s=>sum(sequence(+s).map((x,i)=>x*(i+1)))],
  ['Even-term count',`Build ${description}. Print how many terms are even (including zero).`,s=>sequence(+s).filter(x=>x%2===0).length]
 ]);
-function strings(id:string,title:string,variants:Variant[]){family('Strings',id,title,'One nonempty line of lowercase English letters.','1 ≤ length ≤ 1000. Print EMPTY if the requested string is empty.',textInputs,variants);}
+const stringCases:Record<string,string[]>={'string-order':['coding','a','abcde','level','algorithm','xyzzyx'],'vowel-work':['education','rhythm','a','aeiou','hello','sky'],'letter-frequency':['banana','a','mississippi','abc','aabbcc','zzzz'],'unique-text':['banana','a','abac','aabbcc','abc','zzzz'],'string-positions':['abcdef','a','abcde','xy','coding','abcdefgh'],'palindromes':['abba','abc','a','racecar','aabb','abac'],'runs':['aaabbc','a','aaaa','abc','aabbaa','zzxyy'],'letter-codes':['azby','a','xyz','abc','z','coding'],'substring-pairs':['ababa','a','aeio','zyx','abc','banana'],'lexical-extremes':['swiss','aabb','abc','banana','zzxyy','caba']};
+function strings(id:string,title:string,variants:Variant[]){family('Strings',id,title,'One nonempty line of lowercase English letters.','1 ≤ length ≤ 1000. Print EMPTY if the requested string is empty.',stringCases[id]||textInputs,variants);}
 strings('string-order','Reordering text',[
  ['Reverse text','Print the string in reverse.',s=>[...s].reverse().join('')],['Sort letters','Print all letters in alphabetical order.',s=>[...s].sort().join('')],['Descending letters','Print letters in reverse alphabetical order.',s=>[...s].sort().reverse().join('')],['Rotate left','Move the first letter to the end and print the result.',s=>s.slice(1)+s[0]],['Rotate right','Move the last letter to the beginning.',s=>s.at(-1)+s.slice(0,-1)],['Swap halves','Split before index floor(length/2). Print the second part followed by the first.',s=>s.slice(Math.floor(s.length/2))+s.slice(0,Math.floor(s.length/2))]]);
 strings('vowel-work','Vowels and consonants',[
@@ -86,7 +99,7 @@ strings('unique-text','Keeping unique letters',[
 strings('string-positions','Position-based selection',[
  ['Even indices','Print letters at indices 0,2,4,...',s=>[...s].filter((_,i)=>i%2===0).join('')],['Odd indices','Print letters at indices 1,3,5,...',s=>[...s].filter((_,i)=>i%2!==0).join('')||'EMPTY'],['First half','Print letters before index floor(length/2).',s=>s.slice(0,Math.floor(s.length/2))||'EMPTY'],['Second half','Print letters from index floor(length/2) onward.',s=>s.slice(Math.floor(s.length/2))],['Inner letters','Remove the first and last letter. Lengths below three produce EMPTY.',s=>s.slice(1,-1)||'EMPTY'],['Every third letter','Print letters at zero-based indices 0,3,6,...',s=>[...s].filter((_,i)=>i%3===0).join('')]]);
 strings('palindromes','Palindrome checks',[
- ['Whole palindrome','Print Yes if the string equals its reverse, otherwise No.',s=>yes(s===[...s].reverse().join(''))],['First-half palindrome','Take the first ceil(length/2) letters. Print Yes if this substring is a palindrome, otherwise No.',s=>{const t=s.slice(0,Math.ceil(s.length/2));return yes(t===[...t].reverse().join(''));}],['Mirror mismatches','Print how many index pairs (i,length-1-i), with i<length/2, contain different letters.',s=>[...s].slice(0,Math.floor(s.length/2)).filter((c,i)=>c!==s[s.length-1-i]).length],['Can reorder to palindrome','Print Yes if letters can be rearranged into a palindrome, otherwise No.',s=>yes([...freq([...s]).values()].filter(n=>n%2).length<=1)],['Longest palindromic prefix','Print the length of the longest prefix that is a palindrome.',s=>{for(let n=s.length;n>0;n--){const t=s.slice(0,n);if(t===[...t].reverse().join(''))return n;}return 0;}],['Palindromic substrings','Print the number of nonempty palindromic substrings, counting different positions separately.',s=>{let n=0;for(let i=0;i<s.length;i++)for(let j=i+1;j<=s.length;j++){const t=s.slice(i,j);if(t===[...t].reverse().join(''))n++;}return n;}]]);
+ ['Whole palindrome','Print Yes if the string equals its reverse, otherwise No.',s=>yes(s===[...s].reverse().join(''))],['First-half palindrome','Take the first ceil(length/2) letters. Print Yes if this substring is a palindrome, otherwise No.',s=>{const t=s.slice(0,Math.ceil(s.length/2));return yes(t===[...t].reverse().join(''));}],['Mirror mismatches','Print how many index pairs (i,length-1-i), with 0 ≤ i < floor(length/2), contain different letters.',s=>[...s].slice(0,Math.floor(s.length/2)).filter((c,i)=>c!==s[s.length-1-i]).length],['Can reorder to palindrome','Print Yes if letters can be rearranged into a palindrome, otherwise No.',s=>yes([...freq([...s]).values()].filter(n=>n%2).length<=1)],['Longest palindromic prefix','Print the length of the longest prefix that is a palindrome.',s=>{for(let n=s.length;n>0;n--){const t=s.slice(0,n);if(t===[...t].reverse().join(''))return n;}return 0;}],['Palindromic substrings','Print the number of nonempty palindromic substrings, counting different positions separately.',s=>{let n=0;for(let i=0;i<s.length;i++)for(let j=i+1;j<=s.length;j++){const t=s.slice(i,j);if(t===[...t].reverse().join(''))n++;}return n;}]]);
 strings('runs','Runs of equal letters',[
  ['Run count','A run is a maximal consecutive block of equal letters. Print the number of runs.',s=>[...s].filter((c,i)=>i===0||c!==s[i-1]).length],['Longest run','Print the length of the longest consecutive run of one letter.',s=>Math.max(...(s.match(/(.)\1*/g)||[]).map(x=>x.length))],['Compress runs','Replace each consecutive run with one letter.',s=>(s.match(/(.)\1*/g)||[]).map(x=>x[0]).join('')],['Run lengths','Print lengths of consecutive runs from left to right.',s=>out((s.match(/(.)\1*/g)||[]).map(x=>x.length))],['Adjacent equal pairs','Print the number of i such that s[i] equals s[i+1].',s=>[...s].filter((c,i)=>i+1<s.length&&c===s[i+1]).length],['Run-length encoding','For each run print its letter immediately followed by its length; concatenate all results.',s=>(s.match(/(.)\1*/g)||[]).map(x=>x[0]+x.length).join('')]]);
 strings('letter-codes','Character codes',[
@@ -129,7 +142,7 @@ const appliedTransforms:[string,string,string,(a:number[])=>number[]][]=[
  ['token-budget','Token budgets','Each input is a signed token-budget change. Compute the running totals starting at zero.',a=>a.map((_,i)=>sum(a.slice(0,i+1)))],
  ['rate-window','Rolling request counts','Each input is a signed change in request count. For each position, sum that value and up to two preceding values.',a=>a.map((_,i)=>sum(a.slice(Math.max(0,i-2),i+1)))],
  ['retry-backoff','Retry delays','Treat each input x as a retry number. Its delay is 2 to power min(|x|,10).',a=>a.map(x=>2**Math.min(Math.abs(x),10))],
- ['latency-deltas','Latency changes','Treat each input as a signed latency measurement. Compute a[i]-a[i-1] for each index after the first.',a=>a.slice(1).map((x,i)=>x-a[i])],
+ ['latency-deltas','Latency changes','Treat each input as a signed offset from a baseline latency. Compute a[i]-a[i-1] for each index after the first.',a=>a.slice(1).map((x,i)=>x-a[i])],
  ['deduplicate-events','Event deduplication','Each input is an event ID. Retain only its first occurrence, preserving order.',a=>unique(a)],
  ['embedding-distance','Scalar embedding distance','Each input is one coordinate. Produce its squared distance from the origin (x squared) for every coordinate.',a=>a.map(x=>x*x)],
  ['capacity-planning','Capacity batches','Treat |x| as demand for each input x. Compute ceil(|x|/5), the number of five-unit batches required.',a=>a.map(x=>Math.ceil(Math.abs(x)/5))],
@@ -150,9 +163,63 @@ const mediumFamilies=new Set([
  'divisible-target','stack-commands','queue-commands','adjacent-cancel','undo-stream','recent-three',
  'min-priority','max-priority','deque-signs','token-budget','rate-window','retry-backoff','deduplicate-events'
 ]);
-export const expandedCodingQuestions=codingFamilies.flatMap((f,fi)=>['java','python','javascript'].flatMap(language=>f.variants.map(([name,instruction,solve],vi)=>{
+const arrayExamples:Record<string,number[]>={
+ 'all-values':[2,-5,7,0], 'positive-values':[-3,4,0,8,-1], 'negative-values':[5,-4,0,-2,7],
+ 'even-values':[1,4,-2,7,0], 'odd-values':[2,3,-5,8,1], 'unique-values':[2,2,5,2,5,9],
+ 'prefix-values':[8,3,6,1,4], 'suffix-values':[8,3,6,1,4], 'prefix-sums':[2,-1,4,3], 'neighbor-differences':[4,9,7,12],
+ 'stack-commands':[4,7,-1,9], 'queue-commands':[4,7,-1,9], 'adjacent-cancel':[2,3,3,2,5],
+ 'undo-stream':[8,3,-1,4,-1,6], 'recent-three':[4,1,7,2,9], 'min-priority':[8,3,5,-1,2],
+ 'max-priority':[8,3,5,-1,2], 'monotone-stack':[3,1,4,2,5], 'reverse-stack':[2,7,4], 'deque-signs':[2,-3,4,-1],
+ 'token-budget':[5,-2,4,-8], 'rate-window':[2,3,-1,4,2], 'retry-backoff':[0,1,3,11],
+ 'latency-deltas':[10,15,12,20], 'deduplicate-events':[4,2,4,8,2], 'embedding-distance':[-3,0,2,4],
+ 'capacity-planning':[0,1,5,6,12], 'priority-jobs':[3,8,3,1,5], 'redact-identifiers':[-7,2,0,-1,9], 'normalize-scores':[-2,3,12,10,0]
+};
+function curatedInputs(f:CodingFamily){
+ const pack=(values:number[])=>values.length?`${values.length}\n${values.join(' ')}`:'0';
+ const example=arrayExamples[f.id];
+ if(example)return [...new Set([pack(example),pack([]),...f.inputs.filter(input=>input!=='0'),pack([-100,100,0]),pack([0])])];
+ if(f.topic==='Searching'){
+  const target=f.id==='divisible-target'?3:f.id==='same-magnitude'?-3:3;
+  return [...new Set([`7 ${target}\n3 -3 1 3 5 0 6`,'0 0',...f.inputs,'3 -100\n-100 0 100'])];
+ }
+ return f.inputs;
+}
+function workedExample(f:CodingFamily,variant:number,input:string,output:string){
+ if(f.topic==='Loops & sequences'){
+  const sequence=sequences.find(row=>row[0]===f.id)![3](+input);
+  const terms=sequence.length?sequence.join(', '):'no terms';
+  if(variant===0)return sequence.length?`${terms} sum to ${output}.`:'There are no terms, so the empty sum is 0.';
+  if(variant===3)return sequence.length?`Alternating signs give ${sequence.map((x,i)=>`${i%2?'-':'+'}(${x})`).join(' ')} = ${output}.`:'There are no terms to add or subtract, so the total is 0.';
+  if(variant===4)return sequence.length?`Apply one-based weights: ${sequence.map((x,i)=>`${i+1} × ${x}`).join(' + ')} = ${output}.`:'No terms have weights, so the total is 0.';
+  if(variant===5)return `The sequence contains ${terms}. It has ${output} even terms; zero counts as even.`;
+  return `The sequence contains ${terms}. ${variant===2?'Reverse their order.':'Keep their order.'} ${output==='EMPTY'?'Print EMPTY because the sequence is empty.':`Print ${output}.`}`;
+ }
+ if(f.topic==='Searching'){
+  const [,k,...a]=ns(input),predicate=searches.find(row=>row[0]===f.id)![3];
+  const indices=a.flatMap((x,i)=>predicate(x,k)?[i]:[]);
+  return `With target k = ${k}, matching zero-based indices are ${indices.length?indices.join(', '):'absent'}. ${variant===5&&indices.length?`The span is ${indices.at(-1)} - ${indices[0]} = ${output}.`:`${f.variants[variant][1]} This gives ${output}.`}`;
+ }
+ const transform=[...arrayTransforms,...machineTransforms,...appliedTransforms].find(row=>row[0]===f.id);
+ if(transform){
+  const a=arr(input),values=transform[3](a);
+  const trace=f.topic==='Stacks & queues'&&a.length?`After each input the structure is ${a.map((_,i)=>'['+transform[3](a.slice(0,i+1)).join(', ')+']').join(' → ')}. `:'';
+  return `${trace}The ${f.topic==='Arrays'?'selected':'result'} values are [${values.join(', ')}]. ${f.variants[variant][1].split('. ').at(-1)} The output is ${output}.`;
+ }
+ if(f.topic==='Strings'){
+  const counts=[...freq([...input])].map(([letter,count])=>`${letter}: ${count}`).join(', ');
+  const runs=input.match(/(.)\1*/g)||[];
+  const context=f.id==='runs'?`Consecutive runs are ${runs.map(s=>`"${s}"`).join(', ')}.`:['letter-frequency','unique-text','lexical-extremes','palindromes'].includes(f.id)?`Letter counts are ${counts}.`:`The letters at zero-based indices are ${[...input].map((c,i)=>`${i}:${c}`).join(', ')}.`;
+  return `${context} ${f.variants[variant][1]} ${output==='EMPTY'?'No letters or windows remain, so print EMPTY.':`The result is ${output}.`}`;
+ }
+ return `Applying the stated rule to this input gives ${output}.`;
+}
+export const expandedCodingQuestions=codingFamilies.flatMap((f,fi)=>['java','python','javascript'].flatMap(language=>f.variants.map(([name,instruction,solve,spec],vi)=>{
  const difficulty=hardFamilies.has(f.id)?'Hard':mediumFamilies.has(f.id)?'Medium':'Easy';
- const pairs=f.inputs.map(input=>({input,output:String(solve(input))}));
- return {poolId:`coding-v2-${language}-${f.id}-${vi+1}`,curriculum:'coding-v2',type:'coding',title:vi===0?f.title:name,topic:f.topic,group:f.id,groupTitle:f.title,variant:vi+1,difficulty,points:difficulty==='Easy'?50:difficulty==='Medium'?75:100,language,
-  prompt:instruction+' Read from standard input and write only the requested output. Ignore the trailing input newline.',inputFormat:f.format,outputFormat:'Print the requested result followed by a newline. Lists use one space between values. Follow the stated empty-result rule.',constraints:f.constraints,starterCode:'',samples:pairs.slice(0,2),tests:pairs.slice(2),version:1,courses:Object.keys(courseLanguage).filter(c=>courseLanguage[c]===language),source:'GenC original',pathOrder:fi*6+vi+1};
+ const inputs=spec?.inputs||curatedInputs(f);
+ const pairs=inputs.map(input=>({input,output:String(solve(input))}));
+ const examples=pairs.slice(0,2).map(pair=>({...pair,explanation:spec?.explain(pair.input,pair.output)||workedExample(f,vi,pair.input,pair.output)}));
+ const outputs=pairs.map(p=>p.output).filter(s=>s!=='EMPTY');
+ const outputFormat=outputs.every(s=>s==='Yes'||s==='No')?'Print exactly Yes or No on one line.':outputs.every(s=>/^-?\d+$/.test(s))?`Print one integer on one line.${pairs.some(p=>p.output==='EMPTY')?' If there is no requested value, print EMPTY instead.':''}`:`Print the requested ${outputs.some(s=>s.includes(' '))?'values separated by a single space':'text'} on one line.${pairs.some(p=>p.output==='EMPTY')?' Print EMPTY when the result is empty.':''}`;
+ return {poolId:`coding-v2-${language}-${f.id}-${vi+1}`,curriculum:'coding-v2',type:'coding',title:spec?name:`${f.title}: ${name}`,topic:f.topic,group:f.id,groupTitle:f.title,variant:vi+1,difficulty,points:difficulty==='Easy'?50:difficulty==='Medium'?75:100,language,
+  prompt:`${instruction}\n\nRead exactly the input described below from standard input. Write only the requested result; do not print labels or prompts. A final input newline is not part of the data.`,inputFormat:spec?.format||f.format,outputFormat,constraints:spec?.constraints||f.constraints,starterCode:'',samples:examples,tests:pairs.slice(2),inputArity:spec?.arity,version:2,courses:Object.keys(courseLanguage).filter(c=>courseLanguage[c]===language),source:'GenC original',pathOrder:fi*6+vi+1};
 })));

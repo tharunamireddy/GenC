@@ -1,3 +1,4 @@
+import {BrowserGrading} from './browser-grading';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpException, Inject, NotFoundException, Param, Post, Req } from '@nestjs/common';
 import { Request } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -16,7 +17,7 @@ const draft = z.object({
 
 @Controller('assessments/:id/attempt')
 export class AssessmentAttempts {
- constructor(@Inject(Db) private db:Db, @Inject(Security) private security:Security, @Inject(Execution) private execution:Execution) {}
+ constructor(@Inject(Db) private db:Db, @Inject(Security) private security:Security, @Inject(Execution) private execution:Execution,@Inject(BrowserGrading) private browser:BrowserGrading) {}
 
  private writes=new Map<string,{count:number;until:number}>();
  private limitWrites(userId:string) {
@@ -41,7 +42,7 @@ export class AssessmentAttempts {
  private view(row:any, assessment:any, includePaper=false) {
   if (!row) return null;
   return {id:row.id, deadline:row.deadline, serverTime:new Date(), entries:row.entries,revision:row.revision, status:row.grading_status,
-   submittedAt:row.submitted_at, score:row.grading_status==='graded'?Number(row.score):null,
+   submittedAt:row.submitted_at, verification:row.results?.verification||null, score:row.grading_status==='graded'?Number(row.score):null,
    ...(includePaper && row.entry_open && !row.submitted_at?{answers:row.answers,questions:(row.paper||assessment.data.questions).map(sanitizeQuestion)}:{})};
  }
  private async attempt(req:Request,id:string,action:'read'|'start'|'save'|'submit'|'leave',body?:unknown) {
@@ -105,6 +106,32 @@ export class AssessmentAttempts {
   });
  }
  @Get() read(@Req() req:Request,@Param('id') id:string){return this.attempt(req,id,'read').then(attempt=>({attempt}));}
+ @Post('browser-tests') async browserTests(@Req() req:Request,@Param('id') id:string){
+  const {assessment,user}=await this.context(req,id,true);
+  const [attempt]=await this.db.query('SELECT * FROM attempts WHERE assessment_id=$1 AND user_id=$2 AND version=$3',[id,user.id,assessment.data.version]);
+  if(!attempt?.submitted_at)throw new ForbiddenException('Submit the assessment before checking its tests.');
+  const tasks=[];
+  for(const question of attempt.paper||assessment.data.questions){
+   const code=attempt.answers[question.id]?.code;
+   if(question.type==='coding'&&code&&!this.browser.matches(attempt.results?.browser?.[question.id],question,code))tasks.push({questionId:question.id,code,...await this.browser.issue(user.id,attempt.id,question,code)});
+  }
+  return {tasks};
+ }
+ @Post('browser-result') async browserResult(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
+  const {assessment,user}=await this.context(req,id,true);
+  const input=z.object({questionId:z.string(),result:z.unknown()}).parse(body);
+  const [attempt]=await this.db.query('SELECT * FROM attempts WHERE assessment_id=$1 AND user_id=$2 AND version=$3',[id,user.id,assessment.data.version]);
+  if(!attempt?.submitted_at)throw new ForbiddenException();
+  const question=(attempt.paper||assessment.data.questions).find((q:any)=>q.id===input.questionId&&q.type==='coding');
+  if(!question||!attempt.answers[question.id]?.code)throw new BadRequestException('No saved code for this question.');
+  const result=await this.browser.verify(user.id,attempt.id,question,attempt.answers[question.id].code,input.result);
+  await this.db.transaction(async q=>{
+   const [fresh]=await q('SELECT results FROM attempts WHERE id=$1 FOR UPDATE',[attempt.id]);
+   await q("UPDATE attempts SET results=$2,grading_status='queued' WHERE id=$1",[attempt.id,JSON.stringify({...fresh.results,browser:{...fresh.results?.browser,[question.id]:result}})]);
+   await q("INSERT INTO jobs(id,kind,data) VALUES($1,'grade',$2) ON CONFLICT DO NOTHING",['grade-browser:'+attempt.id+':'+(input.result as any).ticket,JSON.stringify({attemptId:attempt.id})]);
+  });
+  return {passed:result.passed,total:result.total,verification:'browser'};
+ }
  @Post('run') async run(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
   const {assessment,user}=await this.context(req,id,true);
   const input=z.object({entry:z.uuid(),questionId:z.string(),code:z.string().min(1).max(40000),stdin:z.string().max(16000)}).parse(body);

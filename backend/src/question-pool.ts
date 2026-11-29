@@ -11,7 +11,7 @@ const topics:Record<string,Item[]>={
  ['Which Java type stores true or false?','boolean','String','double'],['Which expression compares primitive integers a and b for equality?','a == b','a = b','a.equals(b)'],
  ['Which keyword prevents a variable from being reassigned?','final','static','public'],['What does integer division 7 / 2 produce in Java?','3','3.5','4']],
  'Object-oriented programming':[
- ['Which mechanism hides implementation behind a public interface?','Encapsulation','Recursion','Sorting'],['Which Java keyword declares a subclass of a class?','extends','implements','imports'],
+ ['Which principle bundles data with methods and restricts direct access to internal state?','Encapsulation','Recursion','Sorting'],['Which Java keyword declares a subclass of a class?','extends','implements','imports'],
  ['Which call chooses an overridden instance method using the runtime object type?','Dynamic dispatch','Integer division','Static import'],['A subclass supplies the same instance method signature as its parent. What is this?','Overriding','Overloading','Boxing']],
  'Python foundations':[
  ['Which Python collection is an immutable sequence?','tuple','list','set'],['What does 7 // 2 evaluate to in Python?','3','3.5','4'],
@@ -119,10 +119,10 @@ export const poolQuestions:any[]=[];
 for(const [topic,items]of Object.entries(topics))items.forEach(([title,correct,b,c],i)=>{
  const difficulty=i<2?'Easy':'Medium',offset=i%3,options=[correct,b,c];
  for(let j=0;j<offset;j++)options.push(options.shift()!);
- poolQuestions.push({poolId:`pool-${slug(topic)}-${i+1}`,type:'mcq',title,topic,group:`${slug(topic)}-${Math.floor(i/2)}`,groupTitle:i<2?'Core concepts':'Applying the concept',variant:i%2+1,difficulty,points:practicePoints('mcq',difficulty),options,answer:(3-offset)%3,courses:Object.keys(courseTopics).filter(c=>courseTopics[c].includes(topic)),source:'GenC original'});
+ poolQuestions.push({poolId:`pool-${slug(topic)}-${i+1}`,type:'mcq',version:2,title,topic,group:`${slug(topic)}-${Math.floor(i/2)}`,groupTitle:i<2?'Core concepts':'Applying the concept',variant:i%2+1,difficulty,points:practicePoints('mcq',difficulty),options,answer:(3-offset)%3,courses:Object.keys(courseTopics).filter(c=>courseTopics[c].includes(topic)),source:'GenC original'});
 });
 for(const language of ['java','python','javascript'])foundationQuestions(language).forEach((q,i)=>{
- poolQuestions.push({...q,poolId:`pool-${language}-coding-${i+1}`,type:'coding',starterCode:'',inputFormat:'Read the values described in the problem from standard input.',outputFormat:'Print exactly the requested result.',constraints:'Use the input format in the examples. Text length and array length are at most 10,000; integer inputs are within ±1,000,000 unless a positive value is required.',group:`coding-${i+1}`,groupTitle:q.title,variant:1,legacyOrder:i+1,courses:language==='java'?['java-dsa','java-fullstack']:language==='python'?['python-dsa','python-fullstack']:['mern'],source:'GenC original'});
+ poolQuestions.push({...q,poolId:`pool-${language}-coding-${i+1}`,type:'coding',starterCode:'',group:`coding-${i+1}`,groupTitle:q.title,variant:1,legacyOrder:i+1,courses:language==='java'?['java-dsa','java-fullstack']:language==='python'?['python-dsa','python-fullstack']:['mern'],source:'GenC original'});
 });
 const codingVariants:[string,string,string,string,string,string[][]][]=[
  ['Total price','Read unit price p and quantity q as integers. Print p multiplied by q.','7 4','28','0 ≤ p, q ≤ 1000000',[['0 5','0'],['12 3','36']]],
@@ -138,9 +138,24 @@ const codingVariants:[string,string,string,string,string,string[][]][]=[
  ['Balanced bracket types','Read a nonempty string containing only (), [] and {}. Print Yes if all brackets are matched and properly nested; otherwise No.','{[()]}','Yes','At most 10000 characters',[['([)]','No'],['[]{}','Yes'],['(()','No']]],
  ['Last non-repeating character','Read a lowercase word. Print the last character occurring exactly once, or -1 if there is none.','swiss','i','1 to 10000 lowercase letters',[['aabb','-1'],['abc','c'],['a','a']]]
 ];
+const variantExamples=[
+ ['3 5','15','At unit price p = 3 and quantity q = 5, the total is 3 × 5 = 15.'],
+ ['14','No','14 leaves remainder 2 when divided by 3.'],
+ ['8 2 2','2','The smallest value is 2; a tie does not change the answer.'],
+ ['6','12','The even values are 2, 4 and 6; their sum is 12.'],
+ ['code every day','day every code','Reverse the order of the three words without reversing their letters.'],
+ ['GenC','3','G, n and C are consonants; e is a vowel.'],
+ ['RaceCar','Yes','Ignoring case gives racecar, which equals its reverse.'],
+ ['4\n-9 -1 -7 -3','-9','-9 is the smallest of the four values.'],
+ ['6\n5 2 5 3 2 4','4','The distinct values are 5, 2, 3 and 4. Print their count, 4.'],
+ ['6\n1 3 3 3 7 9\n3','1','The target first occurs at index 1, even though it also occurs at indices 2 and 3.'],
+ ['([]{})','Yes','The square and curly pairs both close before the outer parentheses close.'],
+ ['aabccde','e','b, d and e occur once; e is the last of them.']
+];
+const variantExplanation=['7 × 4 = 28.','12 is divisible by 3.','4 is less than 12 and 9.','2 + 4 + 6 = 12.','The words learn, with, GenC become GenC, with, learn.','H, l, l, W, r, l and d are the seven consonants.','Ignoring case makes Level equal level, a palindrome.','1 is the smallest of 2, 8, 3, 9 and 1.','The three distinct values are 1, 2 and 3.','3 occurs at indices 1 and 2; return the first index, 1.','Each closing bracket matches the most recent unmatched opening bracket.','w and i occur once; i appears later.'];
 for(const original of [...poolQuestions].filter(q=>q.type==='coding')){
  const [title,prompt,input,output,constraints,tests]=codingVariants[original.legacyOrder-1];
- poolQuestions.push({...original,poolId:original.poolId+'-variant-2',legacyOrder:undefined,variant:2,title,prompt,constraints,samples:[{input,output}],tests:tests.map(([input,output])=>({input,output}))});
+ poolQuestions.push({...original,poolId:original.poolId+'-variant-2',legacyOrder:undefined,variant:2,title,prompt,constraints,inputFormat:prompt.split('. ')[0]+'.',outputFormat:prompt.split('. ').slice(1).join('. ')||'Print only the requested result on one line.',samples:[{input,output,explanation:variantExplanation[original.legacyOrder-1]},{input:variantExamples[original.legacyOrder-1][0],output:variantExamples[original.legacyOrder-1][1],explanation:variantExamples[original.legacyOrder-1][2]}],tests:tests.map(([input,output])=>({input,output}))});
 }
 poolQuestions.push(...expandedCodingQuestions);
 export function questionsForCourse(course:string){
@@ -162,6 +177,7 @@ export class QuestionPool {
     WHERE documents.kind='pool_question' AND documents.data IS DISTINCT FROM EXCLUDED.data`,[JSON.stringify(poolQuestions)]);
    for(const c of await q("SELECT id,data FROM documents WHERE kind='class'"))for(const item of batchQuestions(c.id,c.data.courseId)){
     await q("INSERT INTO documents(id,kind,class_id,college_id,data) SELECT $1,'question',id,college_id,$2 FROM documents WHERE id=$3 ON CONFLICT(id) DO UPDATE SET data=documents.data || $4::jsonb",[item.id,JSON.stringify(item.data),c.id,JSON.stringify({poolId:item.data.poolId,pathOrder:item.data.pathOrder,group:item.data.group,groupTitle:item.data.groupTitle,variant:item.data.variant,type:item.data.type,difficulty:item.data.difficulty,source:item.data.source})]);
+    await q("UPDATE documents SET data=data || $2::jsonb,updated_at=now() WHERE id=$1 AND kind='question' AND data->>'source'='GenC original' AND coalesce((data->>'version')::int,0)<2",[item.id,JSON.stringify(item.data)]);
    }
   });
  }

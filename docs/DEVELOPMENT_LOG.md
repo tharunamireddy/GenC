@@ -375,3 +375,38 @@ Update this file after each completed development increment. Record the feature,
 - Coordinators can assign initial passwords to pending students and new trainers. First login requires a personal password before a session is issued. Students can request a password change from Profile or use an eight-digit email code or single-use link from Login.
 - Initialized both sender records independently of demo seeding and added a Gmail OAuth connection helper and deployment instructions. The live mailbox credentials are absent and both owners still need to authorize Google. Provider tests used simulated delivery.
 - Both builds succeeded and all 53 backend tests passed. Chrome verified profile recovery, OTP entry, password replacement and subsequent login using disposable data.
+
+
+## November 27, 2026 · Assessment and practice capacity testing
+
+- Extended the disposable local load runner with configurable 1–1000 students, coding-library reads, explicit shared-IP practice throttling results, HTTP timeouts and batch-aware grading waits. No production behavior changed.
+- Added a dependency-free, bounded hosted demo test with automatic error/latency stop thresholds and optional one-student assessment smoke test. Added CAPACITY_TESTING.md, updated LOAD_TEST_RESULTS.md and saved raw outputs under docs/test-results.
+- All 53 functional tests passed after granting local HTTP server access. Local 120- and 600-user assessment workloads passed, including restart recovery, idempotency and correct grades. The 600-user practice-open burst returned 60 successes and 540 rate-limit responses. Grading 600 MCQ submissions drained in about 248 seconds.
+- User authorized tests against the Vercel/Render demo. All 333 staged authenticated read requests returned HTTP 200. p95 exceeded the five-second threshold at 60 concurrent requests (5.662 seconds), so no higher hosted stage ran. Three demo identities were reused; these are not independent-student capacity figures.
+- A separately labeled hosted CSE MCQ assessment passed save/submit retries and real background grading. Its paper and attempt remain for inspection and may affect the demo student's assessment average. Hosted execution is unconfigured, so real coding-run/grading capacity remains unmeasured. Browser/device execution and sustained 120/1000-student hosted capacity are also unverified.
+
+## November 28, 2026 · Browser practice and assessment execution
+
+- Practice and assessment Run controls now use the shared sandboxed Python/Java/JavaScript browser runtimes. Submission fetches short-lived input-only test tickets; expected outputs stay on the server. The backend compares returned output, calculates scores and records browser verification. Browser results remain client-reported and are not equivalent to trusted server execution.
+- Practice tickets are bound to the user, question, source and current test cases. Assessment testing starts only after submission, uses the frozen saved code, and can resume after reopening. Browser-result jobs are individually retry-safe; stored results survive the original grading job. Coding assessments wait for browser verification instead of executing submitted code on the server. MCQs retain server grading.
+- Inputs are held only in memory and cleared after checks; workers/frames are disposed after each run. No test cases or expected outputs are cached in local/session storage. Runtime failures show student-facing Python trace frames; time-limit failures count as unsuccessful cases. Backend tickets expire after 15 minutes and are cleaned by the worker.
+- Added a two-minute account-scoped memory cache for practice lists/opened questions and a one-minute syllabus cache, with in-flight GET deduplication and auth/mutation invalidation. Solved question state updates locally; a small progress request updates the dashboard instead of reloading bootstrap. Assessment data and test tickets are never cached by this layer.
+- Light-mode staff sidebars now use the same glass/theme tokens as the page. Removed root snapshot scaling and geometry animation from theme/login/logout transitions; increased mobile form text to avoid browser input-focus zoom.
+- Backend regression suite passed 54 tests, including cross-user/code/scope/test-version/expiry checks, practice retry scoring and assessment browser grading. Frontend production build passed. Live browser visual/runtime verification remains pending: the Chrome CUA connection failed with an expired continuation after timing out. No deployment was performed.
+
+- Two focused client tests also passed for cache deduplication/TTL/account invalidation and Python diagnostic filtering. Run them with `pnpm test:client`.
+
+## November 29, 2026 · Practice content audit and mobile navigation
+
+- Corrected the built-in coding pool's shared irrelevant inputs, added precise formats/constraints and two explained examples per coding question, and supplied meaningful family-specific fixtures. Clarified ambiguous foundation tasks and an encapsulation MCQ. Existing built-in question copies update by version while retaining IDs/progress; published assessment snapshots stay unchanged.
+- Replaced the mobile sidebar with a bottom-right glass Menu button. It expands upward with a spring, shows complete section names and the active selection, and supports scrollable role menus, Escape/outside dismissal, focus restoration, safe-area spacing and reduced motion.
+- All 56 backend tests and the frontend production build passed. An independent Python reference checked all 15,774 fixtures across the 1,440 expanded questions. Browser verification confirmed revised practice examples and mobile navigation at 390×844 and 320×640, including selection and Escape dismissal.
+- Local app remains available on port 3000 with backend on port 4000. No hosted deployment performed. Scope, limitations and rollout notes are recorded in QUESTION_AUDIT.md.
+
+## November 29, 2026 · Attendance register redesign
+
+- Rebuilt the staff attendance page around the supplied register reference while retaining GenC glass surfaces and theme tokens. Added live enrolled/present/late/absent/rate cards, compact spring filters, student search, initials, and color-coded marking controls. Late counts as attended; unmarked students stay separate from absent students.
+- Added reset to saved marks, refresh with an unsaved-change confirmation, and client-generated CSV export with draft/saved labeling and spreadsheet formula escaping. Summary, search, filters and export use the loaded roster without extra API calls. Existing permissions, session drafts, full-roster saving and revision conflicts remain in place.
+- Added loading, empty roster, no-search-results and error states; mobile controls stack, filters scroll within their card, and reduced motion is respected. No attendance streaks, grace-window values or historical percentages were invented.
+- Frontend production build passed. All 56 backend regression tests passed after allowing their disposable localhost servers. Browser verified bulk marking, individual late marking, counts/rate, filtering, empty search, reset and disabled incomplete save. Desktop and 390px light / 320px dark layouts were inspected; fixed mobile grid overflow and stacked date/session fields below 380px. No real attendance marks were saved during visual checks.
+- Taste skill guided consistency, control hierarchy and responsive review; its standalone marketing-page gate was not applied to the authenticated application route. No hosted deployment performed.
