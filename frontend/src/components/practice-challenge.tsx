@@ -1,4 +1,5 @@
 'use client';
+import {TestProgress} from './test-progress';
 import {useStudioAutocomplete} from './studio-preferences';
 import dynamic from 'next/dynamic';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
@@ -18,18 +19,19 @@ export function PracticeChallenge({question,userId,onClose,onComplete,preview=fa
  const [code,setCode]=useState(()=>{try{return sessionStorage.getItem(key)??question.starterCode??'';}catch{return question.starterCode||'';}});
  const [stdin,setStdin]=useState(question.samples?.[0]?.input||''),[assist,setAssist]=useStudioAutocomplete(userId);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[output,setOutput]=useState<string|null>(null),[result,setResult]=useState<Result|null>(null);
+ const [progress,setProgress]=useState<{completed:number;total:number}|null>(null);
  const pending=useRef(false),controller=useRef<AbortController|null>(null);
  useEffect(()=>()=>controller.current?.abort(),[]);
  useEffect(()=>{try{sessionStorage.setItem(key,code);}catch{/* The editor can work without local storage. */}},[key,code]);
  async function execute(submit:boolean){
   if(pending.current||(mcq?choice===null:!code.trim()))return;
-  pending.current=true;setBusy(true);setOutput(null);setResult(null);setError('');
+  pending.current=true;setBusy(true);setProgress(null);setOutput(null);setResult(null);setError('');
   try{
    const path='/practice/'+encodeURIComponent(question.id);
    controller.current=new AbortController();
    if(submit){
     let browserResult;
-    if(!mcq){const tests=await post<BrowserTests>(path+'/browser-tests',{code});browserResult=await checkOnDevice(tests,code,controller.current.signal);}
+    if(!mcq){const tests=await post<BrowserTests>(path+'/browser-tests',{code});browserResult=await checkOnDevice(tests,code,controller.current.signal,setProgress);}
     const graded=await post<Result>(path+'/submit',mcq?{choice}:{code,browserResult});
     if(browserResult){setError(browserResult.diagnostic);browserResult.outputs.length=0;}setResult(graded);if(graded.complete&&!preview)onComplete(graded);
    }else{
@@ -52,7 +54,8 @@ export function PracticeChallenge({question,userId,onClose,onComplete,preview=fa
  <div className="challenge-console"><label><Terminal size={15}/>Standard input<textarea className="studio-field" maxLength={16000} value={stdin} onChange={e=>setStdin(e.target.value)}/></label>
  {output!==null&&<div className="challenge-output"><strong>Output</strong><pre>{output}</pre></div>}</div></>}
  <div className="challenge-run-actions">{!mcq&&<Button variant="secondary" disabled={busy||!code.trim()} onClick={()=>void execute(false)}><Play size={15}/>Run code</Button>}<Button disabled={busy||(mcq?choice===null:!code.trim())} onClick={()=>void execute(true)}><Send size={15}/>{mcq?'Check answer':'Submit solution'}</Button></div>
- {busy&&<p role="status" className="challenge-working">{mcq?'Checking your answer…':'Running your solution…'}</p>}
+ {progress&&<TestProgress {...progress} passed={result?.passed} failed={!!error&&!busy&&!result}/>}
+ {busy&&!progress&&<p role="status" className="challenge-working">{mcq?'Checking your answer…':'Running your solution…'}</p>}
  {result&&<div role="status" className={'challenge-result '+(result.complete?'passed':'retry')}>
  {result.complete?<Trophy size={23}/>:<Terminal size={23}/>}<div><strong>{result.complete?(preview?'Test passed':result.awarded?`Nicely solved. +${result.awarded} points`:'Already solved. Keep practising.'):'Not quite yet.'}</strong><p>{mcq?(result.complete?'Correct answer.':'Try another answer when you are ready.'):`${result.passed} of ${result.total} hidden tests passed.`}</p></div></div>}
  {error&&<ErrorMessage message={error}/>}</section></div>

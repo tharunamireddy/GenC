@@ -410,3 +410,23 @@ Update this file after each completed development increment. Record the feature,
 - Added loading, empty roster, no-search-results and error states; mobile controls stack, filters scroll within their card, and reduced motion is respected. No attendance streaks, grace-window values or historical percentages were invented.
 - Frontend production build passed. All 56 backend regression tests passed after allowing their disposable localhost servers. Browser verified bulk marking, individual late marking, counts/rate, filtering, empty search, reset and disabled incomplete save. Desktop and 390px light / 320px dark layouts were inspected; fixed mobile grid overflow and stacked date/session fields below 380px. No real attendance marks were saved during visual checks.
 - Taste skill guided consistency, control hierarchy and responsive review; its standalone marketing-page gate was not applied to the authenticated application route. No hosted deployment performed.
+
+## November 30, 2026 · Submission test cap and progress
+
+- Browser submissions for practice and assessments now execute at most the first seven stored hidden cases per coding question. Server comparison and proportional scoring use the identical subset. Full test definitions remain available for later editing; expected outputs remain server-side.
+- Added a shared spring-animated progress bar with completed/total counts during execution and verified passed/total counts after the server responds. Final results use green for all passed, amber for partial success, and red for zero passed. Reduced motion switches immediately. Assessment progress aggregates the coding questions in the current verification batch.
+- All 57 backend tests passed, including a new 12-case-to-seven-case cap/scoring regression. Frontend production build passed. Browser visual review and real-device latency measurement were not performed in this increment. Runtime cold-start time remains; the cap reduces repeated executions.
+- Temporary roll-number/code login and leaderboard changes are deferred per the user's instruction to do test cases and progress first. No deployment performed.
+
+## December 1, 2026 · Event preparation: DND prompt
+
+- Removed the duplicate persistent DND toast from assessment entry. The acknowledgment remains inside the assessment dialog with an aligned, native checkbox and themed explanatory container; fullscreen entry still requires acknowledgment.
+- Frontend production build passed. Temporary event authentication, question definitions and event scoring are pending clarification of enrollment rules, access window and ambiguous questions. No deployment performed.
+
+## December 1, 2026 · Narayanamma temporary Java event
+
+- Added code-first temporary login with server-validated QTS162 (override with CAMPUS_EVENT_CODE), then full name and 8–24-character college roll number. Registration is available December 1 IST. Existing regular accounts cannot be opened through this flow. Repeat event logins preserve identity and the original expiry; session checks enforce 12 hours from first enrollment. No password/reset flow is required for these event accounts.
+- Added a separate Java class and published 60-minute assessment on first event enrollment, containing the six agreed questions, explicit I/O/constraints, starter Java, two samples and seven cases each. The no-vowels sentinel is NONE; a product with no remaining factors is 1. The exam closes December 2 at noon IST to accommodate the final registrations' 12-hour access.
+- Event leaderboard includes event test takers, awards 100 correctness points per question proportionally to passed cases, and adds a correctness-scaled speed bonus of up to 10 per question using server-recorded submission time. Grading delays do not consume that bonus. Opening Leaderboard refreshes results. Pending attempts show zero until graded.
+- Coordinators can access the event class and post announcements there. The DND acknowledgment remains inside the exam dialog. Successful submission displays a one-time decorative confetti burst, disabled under reduced motion. This celebrates receipt, not a passing grade.
+- All 59 backend tests passed; backend/frontend production builds passed. Browser visual review and an end-to-end six-question Java execution remain pending. No deployment performed. The shared event code is classroom admission, not proof of roll-number ownership; use a supervised roster for identity verification.

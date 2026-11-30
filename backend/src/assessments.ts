@@ -86,7 +86,7 @@ export class AssessmentAttempts {
     const {answers,revision}=draft.parse(body);
     for (const [key,value] of Object.entries(answers)) {
      const question=(row.paper||spec.questions).find((item:any)=>item.id===key);
-     if (!question || (question.type==='mcq' ? typeof value!=='number'||value>=question.options.length : typeof value!=='object'||value.language!==question.language))
+     if (!question || (question.type==='mcq' ? typeof value!=='number'||value>=question.options.length : typeof value!=='object'||!(id==='gnits-java-challenge-20261201'?['java','python','javascript']: [question.language]).includes(value.language)))
       throw new BadRequestException('One of the answers is invalid for this assessment.');
     }
     if (!isDeepStrictEqual(answers,row.answers)) {
@@ -111,7 +111,8 @@ export class AssessmentAttempts {
   const [attempt]=await this.db.query('SELECT * FROM attempts WHERE assessment_id=$1 AND user_id=$2 AND version=$3',[id,user.id,assessment.data.version]);
   if(!attempt?.submitted_at)throw new ForbiddenException('Submit the assessment before checking its tests.');
   const tasks=[];
-  for(const question of attempt.paper||assessment.data.questions){
+  for(const original of attempt.paper||assessment.data.questions){
+   const question={...original,language:attempt.answers[original.id]?.language||original.language};
    const code=attempt.answers[question.id]?.code;
    if(question.type==='coding'&&code&&!this.browser.matches(attempt.results?.browser?.[question.id],question,code))tasks.push({questionId:question.id,code,...await this.browser.issue(user.id,attempt.id,question,code)});
   }
@@ -122,7 +123,8 @@ export class AssessmentAttempts {
   const input=z.object({questionId:z.string(),result:z.unknown()}).parse(body);
   const [attempt]=await this.db.query('SELECT * FROM attempts WHERE assessment_id=$1 AND user_id=$2 AND version=$3',[id,user.id,assessment.data.version]);
   if(!attempt?.submitted_at)throw new ForbiddenException();
-  const question=(attempt.paper||assessment.data.questions).find((q:any)=>q.id===input.questionId&&q.type==='coding');
+  const original=(attempt.paper||assessment.data.questions).find((q:any)=>q.id===input.questionId&&q.type==='coding');
+  const question=original?{...original,language:attempt.answers[original.id]?.language||original.language}:null;
   if(!question||!attempt.answers[question.id]?.code)throw new BadRequestException('No saved code for this question.');
   const result=await this.browser.verify(user.id,attempt.id,question,attempt.answers[question.id].code,input.result);
   await this.db.transaction(async q=>{
@@ -137,7 +139,8 @@ export class AssessmentAttempts {
   const input=z.object({entry:z.uuid(),questionId:z.string(),code:z.string().min(1).max(40000),stdin:z.string().max(16000)}).parse(body);
   const [attempt]=await this.db.query("SELECT paper FROM attempts WHERE assessment_id=$1 AND user_id=$2 AND version=$3 AND entry_key=$4 AND entry_open AND submitted_at IS NULL AND deadline>now()",[id,user.id,assessment.data.version,input.entry]);
   if(!attempt)throw new ForbiddenException('Enter the active assessment to run code.');
-  const question=(attempt.paper||assessment.data.questions).find((q:any)=>q.id===input.questionId&&q.type==='coding');
+  const original=(attempt.paper||assessment.data.questions).find((q:any)=>q.id===input.questionId&&q.type==='coding');
+  const question=original;
   if(!question)throw new BadRequestException('Choose a coding question from this assessment.');
   return this.execution.run(question.language,input.code,input.stdin,true);
  }

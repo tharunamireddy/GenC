@@ -14,7 +14,7 @@ test('browser test tickets bind identity, code, scope and cases; expected output
  const library=await request('/practice/library',auth),id=library.data.groups[0].variants[0].id;
  await request('/practice/library/open',auth,{id});const q=await db.doc(id),code='test code';
  const issued=await request('/practice/'+id+'/browser-tests',auth,{code});assert.equal(issued.status,201);assert.ok(!JSON.stringify(issued.data).includes('output'));
- const outputs=q.data.tests.map(t=>({stdout:t.output,success:true})),result={ticket:issued.data.ticket,outputs};
+ const outputs=q.data.tests.slice(0,7).map(t=>({stdout:t.output,success:true})),result={ticket:issued.data.ticket,outputs};
  await assert.rejects(()=>browser.verify('student-21','practice:'+id,{...q.data,id},code,result));
  await assert.rejects(()=>browser.verify('student-1','practice:'+id,{...q.data,id},'changed',result));
  await assert.rejects(()=>browser.verify('student-1','wrong',{...q.data,id},code,result));
@@ -38,4 +38,18 @@ test('browser test tickets bind identity, code, scope and cases; expected output
  await db.query("UPDATE documents SET data=jsonb_set(data,'{expiresAt}','0') WHERE id=$1",[issued.data.ticket]);
  assert.equal((await request('/practice/'+id+'/submit',auth,{code,browserResult:result})).status,400);
  }finally{await app.close();}
+});
+
+test('browser submissions execute at most seven cases and grade against that same subset',async()=>{
+ const records=new Map();const db={put:async(id,kind,data,college,owner)=>records.set(id,{kind,data,owner_id:owner}),doc:async id=>records.get(id)};
+ const service=new BrowserGrading(db);const question={id:'cap',type:'coding',language:'python',points:70,tests:Array.from({length:12},(_,i)=>({input:String(i),output:String(i)}))};
+ const ticket=await service.issue('u','practice',question,'code');assert.equal(ticket.inputs.length,7);
+ const result=await service.verify('u','practice',question,'code',{ticket:ticket.ticket,outputs:ticket.inputs.map(stdout=>({stdout,success:true}))});assert.equal(result.total,7);assert.equal(result.passed,7);assert.equal(result.points,70);
+});
+test('grading tickets and cached results are bound to the chosen language',async()=>{
+ const records=new Map();const db={put:async(id,kind,data,college,owner)=>records.set(id,{kind,data,owner_id:owner}),doc:async id=>records.get(id)};
+ const service=new BrowserGrading(db);const q={id:'language',type:'coding',language:'python',points:100,tests:[{input:'1',output:'1'}]};
+ const issued=await service.issue('student','attempt',q,'code');const body={ticket:issued.ticket,outputs:[{stdout:'1',success:true}]};
+ await assert.rejects(()=>service.verify('student','attempt',{...q,language:'java'},'code',body));
+ const result=await service.verify('student','attempt',q,'code',body);assert.equal(service.matches(result,q,'code'),true);assert.equal(service.matches(result,{...q,language:'javascript'},'code'),false);
 });

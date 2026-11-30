@@ -35,7 +35,8 @@ export function studentDiagnostic(message:string){
  return (first>=0?lines.slice(first).join('\n'):message).replace(/^PythonError:\s*/, '').slice(0,4000);
 }
 export type BrowserTests={ticket:string;language:'python'|'java'|'javascript';inputs:string[]};
-export async function checkOnDevice(tests:BrowserTests,code:string,signal:AbortSignal){
+export async function checkOnDevice(tests:BrowserTests,code:string,signal:AbortSignal,onProgress?:(progress:{completed:number;total:number})=>void){
+ const total=tests.inputs.length;onProgress?.({completed:0,total});
  const outputs:{stdout:string;success:boolean}[]=[];let diagnostic='';
  try{
   for(const input of tests.inputs){
@@ -49,7 +50,9 @@ export async function checkOnDevice(tests:BrowserTests,code:string,signal:AbortS
    }
    if(result.stderr&&!diagnostic)diagnostic=result.stderr;
    outputs.push({stdout:result.stdout.slice(0,8000),success:result.status==='Finished'&&result.stdout.length<=8000});
+   onProgress?.({completed:outputs.length,total});
   }
+  onProgress?.({completed:outputs.length,total});
   return {ticket:tests.ticket,outputs,diagnostic};
  }finally{tests.inputs.fill('');tests.inputs.length=0;}
 }

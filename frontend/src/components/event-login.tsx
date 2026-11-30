@@ -1,0 +1,11 @@
+'use client';
+import {useState} from 'react';
+import {motion,useReducedMotion} from 'motion/react';
+import {Button,ErrorMessage} from './ui';
+import {post,setCsrf,type User} from '@/lib/api';
+import {centerOrigin,type RippleOrigin} from '@/lib/glass-transition';
+export function EventLogin({onLogin,onBack}:{onLogin:(u:User,o:RippleOrigin)=>Promise<void>;onBack:()=>void}){
+ const [token,setToken]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');const reduced=useReducedMotion();
+ async function submit(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const form=e.currentTarget,values=Object.fromEntries(new FormData(form));setBusy(true);setError('');try{if(!token){const r=await post<{token:string}>('/auth/event/code',values);setToken(r.token);}else{const r=await post<{user:User;csrf:string}>('/auth/event/join',{...values,token});setCsrf(r.csrf);await onLogin(r.user,centerOrigin(form));}}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
+ return <motion.div key={token?'details':'code'} initial={{opacity:0,y:reduced?0:10}} animate={{opacity:1,y:0}} transition={{type:'spring',stiffness:240,damping:25}}><h3>Narayanamma Java Challenge</h3><p className="muted">{token?'Use your full college roll number. Access lasts 12 hours from your first login.':'Enter the six-character event code to continue.'}</p><form className="form-stack" onSubmit={submit}>{token?<><label>Full name<input name="name" autoComplete="name" required minLength={2} maxLength={100}/></label><label>Full college roll number<input name="roll" autoComplete="username" required pattern="[A-Za-z0-9][A-Za-z0-9-]{7,23}" minLength={8} maxLength={24} style={{textTransform:'uppercase'}}/></label><p className="muted">G. Narayanamma Institute of Technology & Science · Java</p></>:<label>Event code<input autoFocus name="code" autoComplete="off" required minLength={6} maxLength={6} style={{letterSpacing:'.25em',textTransform:'uppercase',fontSize:22}}/></label>}{error&&<ErrorMessage message={error}/>}<Button type="submit" disabled={busy}>{busy?'Please wait…':token?'Enter workspace':'Continue'}</Button><Button variant="ghost" onClick={onBack} disabled={busy}>Back to sign in</Button></form></motion.div>;
+}

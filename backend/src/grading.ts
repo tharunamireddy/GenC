@@ -25,7 +25,7 @@ export class Grading implements OnModuleInit,OnModuleDestroy {
   for(const q of (attempt.paper || assessment.data.questions)) {
    max+=q.points;
    const browserResult=attempt.results?.browser?.[q.id];
-   if(q.type==='coding'&&this.browser.matches(browserResult,q,attempt.answers[q.id]?.code)){results[q.id]=browserResult;total+=browserResult.points;continue;}
+   if(q.type==='coding'&&this.browser.matches(browserResult,{...q,language:attempt.answers[q.id]?.language||q.language},attempt.answers[q.id]?.code)){results[q.id]=browserResult;total+=browserResult.points;continue;}
    if(q.type==='coding' && attempt.answers[q.id]?.code) {pending=true;results[q.id]={pending:true,max:q.points};continue;}
    const result=await this.execution.grade(q,attempt.answers[q.id]); results[q.id]=result;total+=result.points;
   }

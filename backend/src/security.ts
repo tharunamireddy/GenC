@@ -17,6 +17,7 @@ export class Security {
   const token=req.cookies?.genc_session;
   if(typeof token!=='string') throw new UnauthorizedException('Please sign in to continue.');
   const row=(await this.db.query(`SELECT u.*,s.csrf,s.role AS session_role FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=TRUE`,[digest(token)]))[0];
+  if(row?.permissions?.eventExpiresAt&&Date.parse(row.permissions.eventExpiresAt)<=Date.now())throw new UnauthorizedException('Your 12-hour event access has ended.');
   if(!row) throw new UnauthorizedException('Your session has expired. Please sign in again.');
   if(mutating) {
    const csrf=req.headers['x-csrf-token'];
@@ -25,9 +26,11 @@ export class Security {
   return {...row,baseRole:row.role,role:row.session_role};
  }
  async createSession(user:any,res:Response,role=user.role) {
+  const lifetime=user.permissions?.eventExpiresAt?Math.min(12*3600000,Date.parse(user.permissions.eventExpiresAt)-Date.now()):12*3600000;
+  if(lifetime<=0)throw new UnauthorizedException('Your event access has ended.');
   const token=randomBytes(32).toString('base64url'),csrf=randomBytes(24).toString('base64url');
-  await this.db.query('INSERT INTO sessions(token_hash,user_id,csrf,role,expires_at) VALUES($1,$2,$3,$4,$5)',[digest(token),user.id,csrf,role,new Date(Date.now()+12*3600000)]);
-  res.cookie('genc_session',token,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',maxAge:12*3600000,path:'/'});
+  await this.db.query('INSERT INTO sessions(token_hash,user_id,csrf,role,expires_at) VALUES($1,$2,$3,$4,$5)',[digest(token),user.id,csrf,role,new Date(Date.now()+lifetime)]);
+  res.cookie('genc_session',token,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',maxAge:lifetime,path:'/'});
   return {user:publicUser({...user,baseRole:user.role,role}),csrf};
  }
  async login(email:string,password:string,res:Response) {
@@ -49,6 +52,7 @@ export class Security {
   return classes.filter(c=>{
    if((user.baseRole||user.role)==='super_admin') return true;
    if((user.baseRole||user.role)==='coordinator') {
+    if(c.id==='gnits-java-event-20261201')return true;
     const colleges=user.permissions?.collegeIds,ids=user.permissions?.classIds;
     return (!colleges?.length || colleges.includes(c.college_id)) && (!ids?.length || ids.includes(c.id));
    }
@@ -125,7 +129,8 @@ export class Security {
    if(!account)throw new BadRequestException('This link is invalid or expired. Request another one.');
    if(!account.activated&&account.password_hash!=='!'&&await compare(password,account.password_hash))throw new BadRequestException('Choose a password different from the initial password.');
    const [row]=await q('DELETE FROM password_tokens WHERE token_hash=$1 AND expires_at>now() RETURNING user_id',[digest(token)]);
-   if(!row) throw new BadRequestException('This link is invalid or expired. Request another one.');
+   if(row?.permissions?.eventExpiresAt&&Date.parse(row.permissions.eventExpiresAt)<=Date.now())throw new UnauthorizedException('Your 12-hour event access has ended.');
+  if(!row) throw new BadRequestException('This link is invalid or expired. Request another one.');
    await q('DELETE FROM password_tokens WHERE user_id=$1',[row.user_id]);
    await q('UPDATE users SET password_hash=$1,activated=TRUE WHERE id=$2',[passwordHash,row.user_id]);
    await q("DELETE FROM mail_queue WHERE status='queued' AND subject IN ('Activate your GenC account','Set your GenC password') AND recipient=(SELECT email FROM users WHERE id=$1)",[row.user_id]);

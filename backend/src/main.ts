@@ -36,10 +36,10 @@ export async function createApp(){
    if(typeof origin!=='string'||!origins.includes(origin))return res.status(403).json({message:'This request origin is not allowed.'});
   }
   if(req.method==='POST' && !req.path.startsWith('/api/assessments/')){
-   const key=`${req.socket.remoteAddress}:${req.path.startsWith('/api/auth/')?'auth':req.path}`;
+   const key=`${req.socket.remoteAddress}:${req.path.startsWith('/api/auth/event/')?'campus-event':req.path.startsWith('/api/auth/')?'auth':req.path}`;
    const now=Date.now(),entry=limits.get(key);
    if(!entry||entry.until<now)limits.set(key,{count:1,until:now+60000});
-   else if(++entry.count>60)return res.status(429).json({message:'Too many requests. Please wait a moment.'});
+   else if(++entry.count>(req.path.startsWith('/api/auth/event/')?1200:60))return res.status(429).json({message:'Too many requests. Please wait a moment.'});
    if(limits.size>5000)for(const [k,v]of limits)if(v.until<now)limits.delete(k);
   }
   next();

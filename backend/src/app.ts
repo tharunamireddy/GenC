@@ -1,3 +1,4 @@
+import {CampusEvent,EVENT_CLASS,EVENT_EXAM} from './campus-event';
 import {BrowserGrading} from './browser-grading';
 import {PracticeLibrary,libraryQuestions} from './practice-library';
 import {QuestionPool} from './question-pool';
@@ -116,10 +117,14 @@ export class AppController {
   const classInfo=new Map((await this.db.docs('class')).map(c=>[c.id,c.data]));
   const collegeCode=new Map(allDocs.filter(c=>c.kind==='college').map(c=>[c.id,c.data.code]));
   const allProgress=allDocs.filter(d=>d.kind==='progress');
-  const board=allStudents.map(s=>{
+  let board=allStudents.map(s=>{
    const p=allProgress.find(p=>p.owner_id===s.id)?.data||{};const c=allDocs.find(d=>d.id===s.class_id)?.data||classes.find(c=>c.id===s.class_id)?.data;
    return {id:s.id,name:s.name,classId:s.class_id,branch:classInfo.get(s.class_id)?.branch||'',college:collegeCode.get(s.college_id)||'',practiceScore:p.practiceScore||0,assessmentScore:p.assessmentScore||0,streak:p.streak||0,completed:p.completed?.length||0,score:Math.round(Math.min(100,(p.practiceScore||0)/10)*0.55+(p.assessmentScore||0)*0.35+Math.min(100,(p.streak||0)/30*100)*0.1)};
   }).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)).map((s,i)=>({...s,rank:i+1}));
+  if(u.class_id===EVENT_CLASS){
+   const rows=await this.db.query("SELECT u.id,u.name,u.roll,a.results,a.started_at,a.submitted_at,a.grading_status FROM users u JOIN attempts a ON a.user_id=u.id WHERE a.assessment_id=$1",[EVENT_EXAM]);
+   board=rows.map(r=>{const elapsed=r.submitted_at?Math.max(0,(Date.parse(r.submitted_at)-Date.parse(r.started_at))/1000):3600;const correctness=r.grading_status==='graded'?Number(r.results.total||0):0;const bonus=Math.round(correctness/100*10*Math.max(0,1-elapsed/3600));return {id:r.id,name:r.name,classId:EVENT_CLASS,branch:r.roll,college:'GNITS',practiceScore:0,assessmentScore:correctness,streak:0,completed:0,score:correctness+bonus,rank:0};}).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)).map((r,i)=>({...r,rank:i+1}));
+  }
   const attendance=scoped('attendance');
   const ownAttendance=u.role==='student'?attendance.map(a=>({date:a.data.date,session:a.data.session||'daily',status:a.data.entries[u.id]})).filter(a=>a.status).sort((a,b)=>b.date.localeCompare(a.date)||b.session.localeCompare(a.session,undefined,{numeric:true})):[];
   const attempts=await this.db.query("SELECT id,assessment_id,user_id,CASE WHEN grading_status='graded' THEN score END AS score,grading_status,submitted_at,deadline FROM attempts WHERE user_id=$1 ORDER BY started_at DESC",[u.id]);
@@ -132,7 +137,7 @@ export class AppController {
   const settings=(await this.db.doc('settings'))?.data;
   const result = {
    profile:u.role==='student'&&access?.modules.includes('profile')?(await this.db.doc('profile-'+u.id))?.data||{}:null,
-   user:publicUser(u),demo:demoMode(),college:(await this.db.doc(u.college_id))?.data,
+   user:publicUser(u),demo:u.class_id===EVENT_CLASS?false:demoMode(),college:(await this.db.doc(u.college_id))?.data,
    classes:classes.map(c=>({id:c.id,collegeId:c.college_id,...c.data,studentCount:students.filter(s=>s.class_id===c.id).length})),
    courses:allDocs.filter(d=>d.kind==='course').map(d=>({id:d.id,...d.data})),
    progress:u.role==='student'?(progress[0]?.data||{}):null,
@@ -168,5 +173,5 @@ export class AppController {
  }
 }
 
-@Module({controllers:[AppController,AssessmentAttempts,AssessmentSchedules,PracticeLibrary,Practice,Attendance,Onboarding,Authoring,Classroom,Certificates,Readiness,Calendar,Corrections,Settings],providers:[BrowserGrading,Db,Seed,QuestionPool,Security,Execution,Grading,Files,Mail]})
+@Module({controllers:[CampusEvent,AppController,AssessmentAttempts,AssessmentSchedules,PracticeLibrary,Practice,Attendance,Onboarding,Authoring,Classroom,Certificates,Readiness,Calendar,Corrections,Settings],providers:[BrowserGrading,Db,Seed,QuestionPool,Security,Execution,Grading,Files,Mail]})
 export class AppModule {}
