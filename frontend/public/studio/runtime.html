@@ -1,8 +1,9 @@
 <!doctype html>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net/pyodide/v0.27.7/full/ https://cdn.jsdelivr.net/npm/@live-codes/java-wasm@0.1.0/dist/; worker-src blob:; connect-src https://cdn.jsdelivr.net/pyodide/v0.27.7/full/ https://cdn.jsdelivr.net/npm/@live-codes/java-wasm@0.1.0/dist/">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net/pyodide/v0.27.7/full/ https://gen-c-seven.vercel.app/ http://localhost:3000/ http://127.0.0.1:3000/; worker-src blob:; connect-src https://cdn.jsdelivr.net/pyodide/v0.27.7/full/ https://gen-c-seven.vercel.app/ http://localhost:3000/ http://127.0.0.1:3000/">
 <title>Code Studio runtime</title>
 <script type="text/plain" id="worker">
+let pyodidePromise;
 self.onmessage = async ({data: {language, code, stdin}}) => {
   let stdout = '', stderr = '', size = 0;
   function write(value, error = false) {
@@ -14,8 +15,8 @@ self.onmessage = async ({data: {language, code, stdin}}) => {
   try {
     if (language === 'python') {
       const indexURL = 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';
-      importScripts(indexURL + 'pyodide.js');
-      const py = await loadPyodide({indexURL});
+      pyodidePromise ||= (async () => { importScripts(indexURL + 'pyodide.js'); return loadPyodide({indexURL}); })();
+      const py = await pyodidePromise;
       await py.loadPackagesFromImports(code);
       py.globals.set('__studio_input', stdin);
       py.runPython('import sys, io\nsys.stdin = io.StringIO(__studio_input)\ndel __studio_input');
@@ -55,8 +56,62 @@ if (parent !== window && self.origin === 'null') {
     if (event.source !== parent || !event.ports[0]) return;
     window.removeEventListener('message', start);
     const port = event.ports[0];
+    if (Array.isArray(event.data.inputs)) {
+      const {language, code, inputs} = event.data;
+      let closed = false, runtime, worker, workerUrl, timer;
+      const finish = result => {
+        if (closed) return;
+        closed = true;
+        clearTimeout(timer);
+        try { runtime?.destroy(); worker?.terminate(); if (workerUrl) URL.revokeObjectURL(workerUrl); } catch {}
+        port.postMessage(result); port.close();
+      };
+      const deadline = ms => {clearTimeout(timer);timer=setTimeout(() => finish({error:'The browser compiler took too long. Try another language or device.'}),ms);};
+      deadline(60000);
+      async function runOne(input) {
+        if (language === 'java') {
+          const result = await runtime.run(code,{input,mainClass:'Main'});
+          return {stdout:result.stdout.slice(0,32000),stderr:result.stderr.slice(0,32000),status:result.ok?'Finished':'Error'};
+        }
+        return await new Promise((resolve,reject) => {
+          worker.onmessage = ({data}) => {if (data?.stdout !== undefined) resolve(data);};
+          worker.onerror = () => reject(Error('Browser runtime unavailable.'));
+          worker.postMessage({language,code,stdin:input});
+        });
+      }
+      void (async () => {
+        try {
+          if (language === 'java') {
+            const baseUrl=new URL('/studio/java/',location.href).href;
+            await new Promise((resolve,reject)=>{
+              const script=document.createElement('script');script.src=baseUrl+'java-wasm.iife.js';
+              script.onload=()=>resolve();script.onerror=()=>reject(Error('Could not load the Java compiler on this device.'));
+              document.head.append(script);
+            });
+            runtime=await JavaWasm.createRuntime({baseUrl});
+          } else {
+            workerUrl=URL.createObjectURL(new Blob([document.querySelector('#worker').textContent],{type:'text/javascript'}));
+            worker=new Worker(workerUrl);
+          }
+          if (closed) return;
+          const outputs=[];let diagnostic='';
+          for (const input of inputs) {
+            deadline(15000);
+            let result;
+            try { result=await runOne(input); }
+            catch (error) { result={stdout:'',stderr:String(error?.message||error),status:'Error'}; }
+            if (closed) return;
+            if (result.stderr && !diagnostic) diagnostic=result.stderr;
+            outputs.push({stdout:String(result.stdout||'').slice(0,8000),success:result.status==='Finished' && String(result.stdout||'').length<=8000});
+            port.postMessage({completed:outputs.length,total:inputs.length});
+          }
+          finish({outputs,diagnostic});
+        } catch (error) {finish({error:String(error?.message||error)});}
+      })();
+      return;
+    }
     if (event.data.language === 'java') {
-      const baseUrl = 'https://cdn.jsdelivr.net/npm/@live-codes/java-wasm@0.1.0/dist/';
+      const baseUrl = new URL('/studio/java/',location.href).href;
       let runtime;
       let done = false;
       function finishJava(result) {
@@ -69,7 +124,6 @@ if (parent !== window && self.origin === 'null') {
       }
       let timer = setTimeout(() => finishJava({error:'Java compiler timed out.'}), 90000);
       const script = document.createElement('script');
-      script.src = baseUrl + 'java-wasm.iife.js';
       script.onerror = () => finishJava({error:'Could not load the Java compiler. Please retry.'});
       script.onload = async () => {
         try {
@@ -84,6 +138,7 @@ if (parent !== window && self.origin === 'null') {
           finishJava({stdout:result.stdout.slice(0,32000),stderr:result.stderr.slice(0,32000),status:result.ok?'Finished':'Error'});
         } catch (error) {finishJava({error:String(error.message || error)});}
       };
+      script.src=baseUrl+'java-wasm.iife.js';
       document.head.append(script);
       return;
     }

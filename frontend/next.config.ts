@@ -6,6 +6,16 @@ const config: NextConfig = {
   output: process.env.STANDALONE === '1' ? 'standalone' : undefined,
   outputFileTracingRoot: path.resolve(__dirname, '..'),
   images: { unoptimized: true },
+  async headers() {
+    return [{
+      source: '/studio/java/:path*',
+      headers: [
+        { key: 'Access-Control-Allow-Origin', value: '*' },
+        { key: 'Cross-Origin-Resource-Policy', value: 'cross-origin' },
+        { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+      ],
+    }];
+  },
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${process.env.API_ORIGIN || 'http://127.0.0.1:4000'}/api/:path*` }];
   },

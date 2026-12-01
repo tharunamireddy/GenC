@@ -441,3 +441,15 @@ Update this file after each completed development increment. Record the feature,
 
 - Backed up local PGlite to /Users/tharunreddy/Documents/Codex/genc-backups/pre-cleanup-20261201 (restricted filesystem permissions), then transactionally removed 61 student accounts from cse-a, it-a and ece-a, their attempts, grading jobs, sessions, password tokens, queued mail and class/owned documents. Preserved today's event student, all staff, curriculum pool and configuration.
 - Added tools/sql/clear-demo-records.sql with the exact scope for hosted cleanup. Deployed Supabase was not modified: no database connection/connector is available in this session. Staff credentials and event records are deliberately outside the cleanup target.
+
+## December 1, 2026 · Old event testers and leaderboard states
+
+- User identified the four visible event participants as old test accounts. Prepared clear-identified-event-testers.sql scoped to those four full roll numbers within the event class; it preserves every other event participant. Hosted deletion has not been executed because the deployed database is not connected.
+- Leaderboard now distinguishes in-progress, browser-verification-pending and grading-pending attempts from graded zero scores; only graded attempts receive ranks. Replaced the hard-coded Demo workspace badge for event participants. Production build passed.
+
+## December 1, 2026 · Mobile browser compiler recovery
+
+- Changed browser verification to run all hidden cases in one sandboxed runtime, reporting progress after each case. Java now initializes its compiler once per submission; Python reuses its loaded interpreter. Compilation and execution have explicit deadlines so unsupported devices show an error instead of spinning indefinitely. A normal Run now waits for the final result instead of mistaking a Java progress event for output.
+- Bundled the Java WebAssembly compiler on the frontend origin with CORS and immutable cache headers, avoiding a third-party compiler download at run time. Included its Apache license and notices. The Java runtime still executes entirely in the student's browser.
+- Updated the existing local trainer account for tharunamireddy07@gmail.com with the requested password and activated it. No hosted account was changed; prepared a restricted, one-time SQL file outside the repository for Supabase.
+- Frontend production build and runtime script parsing passed. Browser smoke checks returned `OK` for a normal Java run and both cases of a batch submission, including progress events. Physical mobile Safari/Chrome and hosted deployment remain to be verified.
