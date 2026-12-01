@@ -430,3 +430,14 @@ Update this file after each completed development increment. Record the feature,
 - Event leaderboard includes event test takers, awards 100 correctness points per question proportionally to passed cases, and adds a correctness-scaled speed bonus of up to 10 per question using server-recorded submission time. Grading delays do not consume that bonus. Opening Leaderboard refreshes results. Pending attempts show zero until graded.
 - Coordinators can access the event class and post announcements there. The DND acknowledgment remains inside the exam dialog. Successful submission displays a one-time decorative confetti burst, disabled under reduced motion. This celebrates receipt, not a passing grade.
 - All 59 backend tests passed; backend/frontend production builds passed. Browser visual review and an end-to-end six-question Java execution remain pending. No deployment performed. The shared event code is classroom admission, not proof of roll-number ownership; use a supervised roster for identity verification.
+
+## December 1, 2026 · Assessment editor and event sign-in cleanup
+
+- Fixed duplicate sibling React keys on assessment editor/run components. Added Java/Python/JavaScript selection for the campus event, saved language handling, per-language tab drafts, and language-bound grading tickets/results. Both production builds and all 60 backend tests passed. Visual question-switching verification remains pending.
+- Hid demo account shortcuts behind a source flag while retaining their implementation. Replaced the block with a themed campus entry, short explanation and full-width pill button. Frontend build passed. Existing normal sign-in remains available.
+- Database cleanup is pending the user's identification of local/deployed scope and which test records to remove. No database deletion or hosted deployment performed.
+
+## December 1, 2026 · Old demo cohort cleanup
+
+- Backed up local PGlite to /Users/tharunreddy/Documents/Codex/genc-backups/pre-cleanup-20261201 (restricted filesystem permissions), then transactionally removed 61 student accounts from cse-a, it-a and ece-a, their attempts, grading jobs, sessions, password tokens, queued mail and class/owned documents. Preserved today's event student, all staff, curriculum pool and configuration.
+- Added tools/sql/clear-demo-records.sql with the exact scope for hosted cleanup. Deployed Supabase was not modified: no database connection/connector is available in this session. Staff credentials and event records are deliberately outside the cleanup target.

@@ -56,3 +56,4 @@
 .assessment-overview :is(button,select):focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .assess-brief .dnd-check{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--blue-soft);font-size:14px;line-height:1.6;margin:16px 0}
 .assess-brief .dnd-check input{appearance:auto;width:18px;height:18px;min-width:18px;margin:3px 0 0;accent-color:var(--blue);cursor:pointer}
+.campus-login-entry{margin-top:24px;padding-top:22px;border-top:1px solid var(--line);display:grid;gap:16px}.campus-login-entry>div{display:flex;align-items:center;gap:12px}.campus-login-entry svg{color:var(--blue);flex-shrink:0}.campus-login-entry strong{display:block;font-size:14px;font-weight:600}.campus-login-entry small{display:block;color:var(--muted);font-size:12px;line-height:1.5;margin-top:4px}.campus-login-entry>.button{width:100%;min-height:46px;border-radius:999px}
