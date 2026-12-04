@@ -453,3 +453,15 @@ Update this file after each completed development increment. Record the feature,
 - Bundled the Java WebAssembly compiler on the frontend origin with CORS and immutable cache headers, avoiding a third-party compiler download at run time. Included its Apache license and notices. The Java runtime still executes entirely in the student's browser.
 - Updated the existing local trainer account for tharunamireddy07@gmail.com with the requested password and activated it. No hosted account was changed; prepared a restricted, one-time SQL file outside the repository for Supabase.
 - Frontend production build and runtime script parsing passed. Browser smoke checks returned `OK` for a normal Java run and both cases of a batch submission, including progress events. Physical mobile Safari/Chrome and hosted deployment remain to be verified.
+
+## December 1, 2026 · Coordinator account role
+
+- Changed the existing local account for tharunamireddy07@gmail.com from trainer to coordinator, keeping its password and activated state. Updated existing local session roles so a refresh reflects the coordinator workspace.
+- Revised the restricted Supabase SQL file outside the repository to create or update the hosted account as coordinator and update its existing sessions. The hosted database remains unchanged until the SQL is run there.
+
+## December 4, 2026 · SVCET CodeVita Python onboarding
+
+- Added a repeatable roster/import generator at tools/onboarding/svcet-dec2026.cjs. Installed 14 supplied students and the requested demo locally: CSE 5 including demo, CSM 10. Rolls are uppercase; initial passwords equal the uppercase roll. Missing names use the roll as display name; placeholder .invalid emails are not deliverable.
+- Added SVCET, Chittoor batches with Python practice, day-wise syllabus and full learning outcomes from the supplied image. Teaching dates: December 3–5, 7–12 and 14, six hours per day, excluding Sundays. No class clock times or trainer assignments were invented.
+- Moved the existing demo student 21671A0504 from the old GNITS event into SVCET CSE and removed the old event-expiry restriction; preserved its historical records. Unrelated college/account collisions abort the whole import.
+- Verified the SQL twice in disposable PGlite, all 15 password hashes, demo sign-in through Security.login, and both ten-day syllabus documents. Local setup completed. Hosted setup requires running /private/tmp/genc-svcet-dec2026.sql in Supabase SQL Editor; no hosted database changes were made. The SQL contains password hashes and is deliberately outside Git with restricted permissions.
