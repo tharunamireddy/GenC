@@ -5,7 +5,7 @@ const {hashSync}=require('../../backend/node_modules/bcryptjs');
 const {PGlite}=require('../../backend/node_modules/@electric-sql/pglite');
 const {SCHEMA}=require('../../backend/dist/db.js');
 const {batchQuestions}=require('../../backend/dist/question-pool.js');
-const rolls='23781A3352 23781A33F6 23781A0596 23781A05F7 23781A3320 23781A3324 23781A3356 23781A33B9 23781A33E2 23781A33H5 23781A3345 24785A3314 23781A0542 23781A05D3 21671A0504'.split(' ');
+const rolls='23781A3352 23781A33F6 23781A0596 23781A05F7 23781A3320 23781A3324 23781A3356 23781A33B9 23781A33E2 23781A33H5 23781A3345 24785A3314 23781A0542 23781A05D3 21671A0504 23781A0508 23781A0541 23781A0555 23781A0576 23781A1205 23781A3342 23781A3348 23781A3364 23781A3382 24785A3310 24785A3319 23781A0546 23781A0571 23781A3330 23781A0547 23781A3346 23781A33C1 23781A33C6 23781A3378 23781A0530 23781A05E3 23781A0545 23781A1220 23781A05E2 23781A3307 23781A3327 23781A33G6 24785A3322 23781A05D5 23781A05G0 24785A3308 23781A05A2 23781A0529 23781A3325 23781A0557 23781A0567 23781A05C6 23781A3287'.split(' ');
 const days=[
  ['Python Fundamentals & Competitive I/O','Input parsing, data types, operators, conditions, for/while, functions, fast input, output formatting','Solve 6 basic problems on numbers, prime/GCD/LCM, patterns and input handling'],
  ['Lists, Strings & Mathematical Logic','Lists, slicing, strings, ord/chr, number base conversion, series, coordinates, 2D lists','Solve rotation, palindrome, frequency, encoding, distance and matrix problems'],
@@ -23,7 +23,7 @@ const q=v=>"'"+String(v).replaceAll("'","''")+"'";
 const statements=[];
 function doc(id,kind,data,batch=null,owner=null){statements.push(`INSERT INTO public.documents(id,kind,college_id,class_id,owner_id,data) VALUES(${q(id)},${q(kind)},'svcet',${batch?q(batch):'NULL'},${owner?q(owner):'NULL'},${q(JSON.stringify(data))}::jsonb) ON CONFLICT(id) DO NOTHING;`);}
 doc('svcet','college',{name:'SVCET',shortName:'SVCET',code:'SVCET',location:'Chittoor',accessPolicy:'revoke',endDate:'2026-12-14'});
-for(const branch of ['CSE','CSM']){
+for(const branch of ['CSE','CSM','CS']){
  const batch='svcet-'+branch.toLowerCase()+'-codevita-dec2026';
  doc(batch,'class',{name:branch+' · CodeVita Python',branch,course:'TCS CodeVita with Python',courseId:'python-dsa',language:'python',trainerIds:[],startDate:'2026-12-03',endDate:'2026-12-14',schedule:'6 hours a day · Monday–Saturday · 60 hours',accessPolicy:'inherit'},batch);
  doc('syllabus-'+batch,'syllabus',{revision:0,topics:days.map((d,i)=>`Day ${i+1} (${dates[i]}) · ${d[0]}: ${d[1]}`),days:days.map((d,i)=>({day:i+1,date:dates[i],title:d[0],concepts:d[1],outcome:d[2],hours:6}))},batch);
@@ -31,15 +31,15 @@ for(const branch of ['CSE','CSM']){
  for(const item of batchQuestions(batch,'python-dsa'))doc(item.id,'question',item.data,batch);
 }
 for(const roll of rolls){
- const branch=roll.includes('A05')?'cse':'csm',batch='svcet-'+branch+'-codevita-dec2026',id='svcet-'+roll.toLowerCase();
+ const branch=roll.includes('A05')?'cse':roll.includes('A33')?'csm':'cs',batch='svcet-'+branch+'-codevita-dec2026',id='svcet-'+roll.toLowerCase();
  statements.push(`DO $$ BEGIN IF EXISTS(SELECT 1 FROM public.users WHERE upper(roll)=${q(roll)} AND (role<>'student' OR roll<>${q(roll)} OR (college_id<>'svcet' AND NOT (roll='21671A0504' AND class_id='gnits-java-event-20261201')))) THEN RAISE EXCEPTION 'Conflicting existing account for ${roll}; import cancelled'; END IF; END $$;`);
- statements.push(`INSERT INTO public.users(id,email,roll,name,role,college_id,class_id,password_hash,activated,active) VALUES(${q(id)},${q(roll.toLowerCase()+'@svcet.invalid')},${q(roll)},${q(roll==='21671A0504'?'Tharun · Demo student':roll)},'student','svcet',${q(batch)},${q(hashSync(roll,12))},TRUE,TRUE) ON CONFLICT(roll) DO UPDATE SET password_hash=EXCLUDED.password_hash,college_id='svcet',class_id=EXCLUDED.class_id,permissions=users.permissions-'eventExpiresAt',activated=TRUE,active=TRUE;`);
+ statements.push(`INSERT INTO public.users(id,email,roll,name,role,college_id,class_id,password_hash,activated,active) VALUES(${q(id)},${q(roll.toLowerCase()+'@svcet.invalid')},${q(roll)},${q(roll==='21671A0504'?'Tharun · Demo student':roll)},'student','svcet',${q(batch)},${q(hashSync(roll,12))},TRUE,TRUE) ON CONFLICT(roll) DO NOTHING;`);
 }
 const sql='BEGIN;\n'+statements.join('\n')+'\nCOMMIT;\n';
 (async()=>{
  const test=new PGlite();await test.exec(SCHEMA);await test.exec(sql);await test.exec(sql);
  const result=await test.query("SELECT class_id,count(*)::int AS students FROM users GROUP BY class_id ORDER BY class_id");
- if(result.rows.reduce((n,r)=>n+r.students,0)!==15)throw Error('Roster verification failed');
+ if(result.rows.reduce((n,r)=>n+r.students,0)!==rolls.length)throw Error('Roster verification failed');
  console.log('Verified repeatable import:',result.rows);await test.close();
  fs.writeFileSync('/private/tmp/genc-svcet-dec2026.sql',sql,{mode:0o600});
  if(process.argv.includes('--apply')){const local=new PGlite(path.resolve(__dirname,'../../backend/.data/postgres'));try{await local.exec(sql);console.log('Local roster installed');}finally{await local.close();}}
