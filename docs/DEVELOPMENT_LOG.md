@@ -487,3 +487,15 @@ Update this file after each completed development increment. Record the feature,
 - Confirmed the CodeVita addition did not remove original questions: every language retains 480 original coding exercises plus 108 CodeVita exercises (588 total).
 - Removed the CodeVita-batch-only reordering that pushed original topics below 14 CodeVita topics. Original topics now remain first for all batches; CodeVita topics follow. Saved progress and resume cursors remain unchanged.
 - Verified the combined library contents and ordering for Python, Java and JavaScript after rebuilding the backend. No deployment performed.
+
+## December 5, 2026 · Student jobs coming-soon section
+
+- Added Jobs to student desktop and mobile navigation, opening a Job finder & applier placeholder. Staff navigation remains unchanged.
+- Added a green-tinted liquid-glass card with a slow one-time entrance, light/dark styling, responsive stacked workflow and reduced-motion support. The card shows Coming soon and the planned three free uses without presenting inactive payment or upload controls.
+- Documented future resume matching, ₹10/100 product credits, one credit per company search/application, and the 50-search + 50-application example in STUDENT_JOBS_ROADMAP.md. The free-use unit remains an explicit future decision.
+- This increment adds no job API calls, automation, resume storage or billing. Frontend production build validation performed; no deployment or push in this increment.
+
+### Student jobs card copy refinement
+
+- Removed the planned free-use/token top-up footer from the student card. Coming soon messaging remains; future pricing stays in the implementation roadmap.
+- Verified the removed text and footer class are absent from the component and stylesheet; diff whitespace check passed.
