@@ -20,11 +20,14 @@ export function PracticeChallenge({question,userId,onClose,onComplete,preview=fa
  const [stdin,setStdin]=useState(question.samples?.[0]?.input||''),[assist,setAssist]=useStudioAutocomplete(userId);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[output,setOutput]=useState<string|null>(null),[result,setResult]=useState<Result|null>(null);
  const [progress,setProgress]=useState<{completed:number;total:number}|null>(null);
+ const [lastRun,setLastRun]=useState<string|null>(null);
+ const runSignature=JSON.stringify([code,stdin]);
  const pending=useRef(false),controller=useRef<AbortController|null>(null);
  useEffect(()=>()=>controller.current?.abort(),[]);
  useEffect(()=>{try{sessionStorage.setItem(key,code);}catch{/* The editor can work without local storage. */}},[key,code]);
  async function execute(submit:boolean){
   if(pending.current||(mcq?choice===null:!code.trim()))return;
+  if(submit&&!mcq&&lastRun!==runSignature){setError('Run this solution before submitting.');return;}
   pending.current=true;setBusy(true);setProgress(null);setOutput(null);setResult(null);setError('');
   try{
    const path='/practice/'+encodeURIComponent(question.id);
@@ -36,7 +39,7 @@ export function PracticeChallenge({question,userId,onClose,onComplete,preview=fa
     if(browserResult){setError(browserResult.diagnostic);browserResult.outputs.length=0;}setResult(graded);if(graded.complete&&!preview)onComplete(graded);
    }else{
     const run=await runOnDevice(question.language as 'python'|'java'|'javascript',code,stdin,controller.current.signal);
-    setOutput(run.stdout||run.status);setError(run.stderr);
+    setOutput(run.stdout||run.status);setError(run.stderr);if(run.status==='Finished'&&!run.stderr)setLastRun(runSignature);
    }
   }catch(e){setError((e as Error).message);}finally{pending.current=false;setBusy(false);}
  }
@@ -53,7 +56,8 @@ export function PracticeChallenge({question,userId,onClose,onComplete,preview=fa
  <div className="challenge-assist"><label><input type="checkbox" checked={assist} onChange={e=>setAssist(e.target.checked)}/>Autocomplete</label><span>{question.language}</span></div>
  <div className="challenge-console"><label><Terminal size={15}/>Standard input<textarea className="studio-field" maxLength={16000} value={stdin} onChange={e=>setStdin(e.target.value)}/></label>
  {output!==null&&<div className="challenge-output"><strong>Output</strong><pre>{output}</pre></div>}</div></>}
- <div className="challenge-run-actions">{!mcq&&<Button variant="secondary" disabled={busy||!code.trim()} onClick={()=>void execute(false)}><Play size={15}/>Run code</Button>}<Button disabled={busy||(mcq?choice===null:!code.trim())} onClick={()=>void execute(true)}><Send size={15}/>{mcq?'Check answer':'Submit solution'}</Button></div>
+ <div className="challenge-run-actions">{!mcq&&<Button variant="secondary" disabled={busy||!code.trim()} onClick={()=>void execute(false)}><Play size={15}/>Run code</Button>}<Button disabled={busy||(mcq?choice===null:!code.trim()||lastRun!==runSignature)} onClick={()=>void execute(true)}><Send size={15}/>{mcq?'Check answer':'Submit solution'}</Button></div>
+ {!mcq&&lastRun!==runSignature&&<p className="muted">Run your current code successfully before submitting.</p>}
  {progress&&<TestProgress {...progress} passed={result?.passed} failed={!!error&&!busy&&!result}/>}
  {busy&&!progress&&<p role="status" className="challenge-working">{mcq?'Checking your answer…':'Running your solution…'}</p>}
  {result&&<div role="status" className={'challenge-result '+(result.complete?'passed':'retry')}>

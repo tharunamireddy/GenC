@@ -44,7 +44,8 @@ function preview(files:Project['files']){
  doc.body.append(script);
  return '<!doctype html>'+doc.documentElement.outerHTML;
 }
-export default function CodeStudio({userId}:{userId:string}){
+export default function CodeStudio({userId,guided=false,onPythonSuccess}:{userId:string;guided?:boolean;onPythonSuccess?:()=>void}){
+ useEffect(()=>{if(guided)document.querySelector('.python-guide-run')?.scrollIntoView({block:'center'});},[guided]);
  const [project,update]=useState<Project>({mode:'python',files:initialFiles,stdin:''}),[webFile,setWebFile]=useState<FileName>('html');
  const [name,setName]=useState('My project'),[saved,setSaved]=useState<string[]>([]),[assist,setAssist]=useStudioAutocomplete(userId);
  const [output,setOutput]=useState(''),[error,setError]=useState(''),[frame,setFrame]=useState(''),[busy,setBusy]=useState(false);
@@ -85,7 +86,7 @@ export default function CodeStudio({userId}:{userId:string}){
    const controller=new AbortController();active.current=controller;
    setStatus(mode==='java'?'Compiling Java…':mode==='python'?'Starting Python…':'Running…');
    const r=await runOnDevice(mode,project.files[mode],project.stdin,controller.signal);
-   if(request===runner.current){setOutput(r.stdout);setStatus(r.status);setError(r.stderr);}
+   if(request===runner.current){setOutput(r.stdout);setStatus(r.status);setError(r.stderr);if(mode==='python'&&r.status==='Finished'&&!r.stderr)onPythonSuccess?.();}
   }catch(e){if(request===runner.current){setStatus('Error');setError((e as Error).message);}}
   finally{if(request===runner.current)setBusy(false);}
  }
@@ -131,7 +132,7 @@ export default function CodeStudio({userId}:{userId:string}){
    {frame?<iframe key={previewVersion} title="Project preview" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={frame}/>:<div className="lab-preview-empty">Run preview to see your page.</div>}
    {error&&<ErrorMessage message={error}/>}
   </div>:<>
-   <div className="lab-runbar">{(mode==='python'||mode==='javascript')&&<Button variant="secondary" disabled={busy||debug} onClick={()=>{clearOutput();setDebug(true);}}>Debug</Button>}<Button onClick={run} disabled={busy}><Play size={15}/>{busy?'Running…':'Run code'}</Button></div>
+   <div className="lab-runbar">{(mode==='python'||mode==='javascript')&&<Button variant="secondary" disabled={busy||debug} onClick={()=>{clearOutput();setDebug(true);}}>Debug</Button>}<Button className={guided?'python-guide-run':''} onClick={run} disabled={busy}><Play size={15}/>{busy?'Running…':'Run code'}</Button></div>
    {debug&&<StudioDebugger code={source} language={mode} stdin={project.stdin} onClose={()=>setDebug(false)}/>}
    {!debug&&<section className="lab-console" aria-label="Execution output"><header><strong><Terminal size={16}/>Console</strong><span role="status">{status}</span></header>
     <pre>{output||(!error&&status==='Ready'?'›':'')}</pre>{error&&<ErrorMessage message={error}/>}

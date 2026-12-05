@@ -20,9 +20,13 @@ test('coding and MCQ tracks stay separate, scoped, compact and retry-safe',async
  const login=async account=>{const r=await request('/auth/demo',{}, {account});return{cookie:r.cookie,csrf:r.data.csrf};};
  try{
   const user=await login('student-cse'),staff=await login('coordinator'),trainer=await login('trainer');
-  const lib=(await request('/practice/library',user)).data;assert.equal(lib.type,'coding');assert.equal(lib.total,480);assert.equal(lib.groups.length,80);assert.ok(JSON.stringify(lib).length<120000);
+  const lib=(await request('/practice/library',user)).data;assert.equal(lib.type,'coding');assert.equal(lib.total,588);assert.equal(lib.groups.length,98);assert.ok(JSON.stringify(lib).length<120000);
   assert.ok(!JSON.stringify(lib).includes('inputFormat'));assert.ok(!JSON.stringify(lib).includes('tests'));assert.ok(!JSON.stringify(lib).includes('answer'));
   assert.equal((await request('/practice/library',trainer)).status,403);
+  const cv=lib.groups.find(g=>g.id==='cv-prime-prefix');assert.equal(cv.company.name,'TCS CodeVita · adapted');assert.equal(cv.variants.length,6);
+  const cvOpen=await request('/practice/library/open',user,{id:cv.variants[5].id});assert.equal(cvOpen.status,201);assert.equal(cvOpen.data.collection,'codevita');assert.ok(!('tests' in cvOpen.data));assert.equal(cvOpen.data.language,'java');
+  const cvPool=await request('/authoring/cse-a/pool?paged=1&course=java-dsa&search=Consecutive',staff);assert.equal(cvPool.status,200);assert.ok(cvPool.data.items.some(q=>q.data.collection==='codevita'));
+
   const mcq=(await request('/practice/library?type=mcq',user)).data;assert.equal(mcq.total,20);assert.equal(mcq.type,'mcq');assert.equal(mcq.groups.length,20);assert.ok(mcq.groups.every(group=>group.variants.length===1));
   const id=lib.groups[0].variants[0].id;
   assert.equal((await request('/practice/'+id+'/submit',user,{code:'ignored'})).status,403);

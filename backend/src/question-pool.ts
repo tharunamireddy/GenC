@@ -1,3 +1,4 @@
+import {codevitaQuestions} from './codevita-curriculum';
 import {expandedCodingQuestions} from './coding-curriculum';
 import {Inject,Injectable} from '@nestjs/common';
 import {Db} from './db';
@@ -157,7 +158,7 @@ for(const original of [...poolQuestions].filter(q=>q.type==='coding')){
  const [title,prompt,input,output,constraints,tests]=codingVariants[original.legacyOrder-1];
  poolQuestions.push({...original,poolId:original.poolId+'-variant-2',legacyOrder:undefined,variant:2,title,prompt,constraints,inputFormat:prompt.split('. ')[0]+'.',outputFormat:prompt.split('. ').slice(1).join('. ')||'Print only the requested result on one line.',samples:[{input,output,explanation:variantExplanation[original.legacyOrder-1]},{input:variantExamples[original.legacyOrder-1][0],output:variantExamples[original.legacyOrder-1][1],explanation:variantExamples[original.legacyOrder-1][2]}],tests:tests.map(([input,output])=>({input,output}))});
 }
-poolQuestions.push(...expandedCodingQuestions);
+poolQuestions.push(...expandedCodingQuestions,...codevitaQuestions);
 export function questionsForCourse(course:string){
  const selected=poolQuestions.filter(q=>!q.curriculum&&q.courses.includes(course));
  const topicOrder=[...new Set(selected.map(q=>q.topic))];

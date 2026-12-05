@@ -23,7 +23,7 @@ export function MobileWorkspaceNav({items,current,onSelect,onLogout,hidden=false
    <motion.button className="mobile-nav-scrim" aria-label="Close navigation" tabIndex={-1} initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:reduced?0:.15}} onClick={close}/>
    <motion.nav ref={panel} id="mobile-workspace-menu" aria-label="Mobile workspace" className="mobile-nav-panel" initial={reduced?false:{opacity:0,y:22,scale:.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:reduced?0:12}} transition={reduced?{duration:0}:{type:'spring',stiffness:360,damping:29,mass:.8}}>
     <div className="mobile-nav-heading">Your workspace</div>
-    <div className="mobile-nav-items">{items.map(item=><button key={item.label} aria-current={current===item.label?'page':undefined} onClick={()=>{onSelect(item.label);close();}}>{item.icon}<span>{item.label}</span>{current===item.label&&<Check size={16} aria-hidden="true"/>}</button>)}</div>
+    <div className="mobile-nav-items">{items.map(item=><button data-python-guide={item.label==='Code studio'?'nav':undefined} key={item.label} aria-current={current===item.label?'page':undefined} onClick={()=>{onSelect(item.label);close();}}>{item.icon}<span>{item.label}</span>{current===item.label&&<Check size={16} aria-hidden="true"/>}</button>)}</div>
     <button className="mobile-nav-logout" onClick={event=>{onLogout(event);close();}}><LogOut size={19}/><span>Log out</span></button>
    </motion.nav>
   </>}</AnimatePresence>

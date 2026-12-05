@@ -8,7 +8,7 @@ import {VelocityTabs} from './velocity-tabs';
 import {PracticeChallenge,type Challenge} from './practice-challenge';
 import {QuestionBadges} from './question-badges';
 type Version={id:string;number:number;title:string;solved:boolean};
-type Group={id:string;topic:string;title:string;description:string;difficulty:string;points:number;variants:Version[]};
+type Group={id:string;topic:string;title:string;description:string;difficulty:string;points:number;company?:{name:string;sourceUrl:string};variants:Version[]};
 type Library={type:'coding'|'mcq';language:string|null;course:string;score:number;solved:number;total:number;cursor:string|null;groups:Group[]};
 const topicMarks=['01','02','03','04','05','06','07','08'];
 export function PracticePath({userId,onComplete}:{userId:string;onComplete:()=>void}){

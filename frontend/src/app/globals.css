@@ -158,3 +158,13 @@ button,a,summary{-webkit-tap-highlight-color:transparent}.sidebar nav button,.br
 .practice-pool-row{display:flex;align-items:center;gap:12px}.practice-pool-row .list-row{flex:1;min-width:0}.practice-pool-row .list-row:disabled{opacity:.55}
 .panel details summary{cursor:pointer;padding:16px 0;min-height:44px}.pool-filter-grid{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}.pool-filter-grid label{flex:1;min-width:140px}
 @media(max-width:600px){.practice-pool-row{flex-wrap:wrap;padding-bottom:12px}.practice-pool-row .list-row{flex-basis:100%}.practice-pool-row .question-badges{padding-left:12px}}
+
+/* Python onboarding shares workspace glass and remains usable beside the editor. */
+.python-guide-note{position:fixed;right:24px;top:100px;z-index:80;width:min(330px,calc(100vw - 32px));padding:20px;border:1px solid var(--border);border-radius:24px;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(24px);box-shadow:0 12px 40px #141b3530;color:var(--ink)}
+.python-guide-note p{font-size:14px;line-height:1.55;margin:8px 0 14px}.python-guide-note .button{font-size:13px;padding:10px}
+.python-guide-active [data-python-guide="nav"],.python-guide-run{outline:2px solid var(--blue);outline-offset:3px;position:relative}
+.python-guide-active [data-python-guide="nav"]::after,.python-guide-run::after{content:'←';position:absolute;right:-24px;color:var(--blue);font-size:25px;animation:python-guide-arrow 1.4s ease-in-out infinite;pointer-events:none}
+.python-guide-run::after{content:'↓';right:12px;top:-32px}
+@keyframes python-guide-arrow{50%{transform:translateX(5px)}}
+@media(max-width:850px){.python-guide-note{top:86px;right:16px;padding:14px}.python-guide-active [data-python-guide="nav"]::after{right:8px}}
+@media(prefers-reduced-motion:reduce){.python-guide-active [data-python-guide="nav"]::after,.python-guide-run::after{animation:none}}
