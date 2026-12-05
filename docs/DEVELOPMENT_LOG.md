@@ -499,3 +499,15 @@ Update this file after each completed development increment. Record the feature,
 
 - Removed the planned free-use/token top-up footer from the student card. Coming soon messaging remains; future pricing stays in the implementation roadmap.
 - Verified the removed text and footer class are absent from the component and stylesheet; diff whitespace check passed.
+
+## December 5, 2026 · SVCET DS student import
+
+- Added approved roll 23781A3218 with explicit DS branch mapping; the existing A32 student remains in CS. DS receives the same Python CodeVita course and December 3–14 syllabus.
+- Added an optional --roll= selector to generate a single-student import. Generated /private/tmp/genc-svcet-23781a3218.sql with restricted permissions; initial password is the roll number and existing accounts/passwords are preserved.
+- Ran the generated SQL twice in disposable PGlite and verified one student in svcet-ds-codevita-dec2026. Hosted import has not been run. Local persistent DB was not opened because the app is currently running; no concurrent PGlite writer was introduced.
+
+## 2026-12-05 — Compact practice topic navigation
+- Bounded the desktop topic list with independent scrolling and a subtle bottom fade, so short CodeVita collections no longer inherit the height of all 22 topics.
+- Added a compact mobile topic selector; switching topics clears filters and brings the selected question section into view when needed. Original and CodeVita questions remain available.
+- Kept the existing glass cards and reduced-motion support; no API or grading changes.
+- Validation: frontend production build and TypeScript passed; git diff whitespace check passed. Browser checked mobile selection of a regular 10-question topic and desktop selection of the single-card Geometry topic with the question visible beside the scrolled topic list.
