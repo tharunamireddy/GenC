@@ -511,3 +511,16 @@ Update this file after each completed development increment. Record the feature,
 - Added a compact mobile topic selector; switching topics clears filters and brings the selected question section into view when needed. Original and CodeVita questions remain available.
 - Kept the existing glass cards and reduced-motion support; no API or grading changes.
 - Validation: frontend production build and TypeScript passed; git diff whitespace check passed. Browser checked mobile selection of a regular 10-question topic and desktop selection of the single-card Geometry topic with the question visible beside the scrolled topic list.
+
+## 2026-12-07 — Per-question assessment submission and fresh onboarding batches
+- Replaced question navigation with Submit & next / Submit & review: save the answer first, check only that question, then advance. MCQs save without launching a compiler. Final assessment submission no longer starts a batch of browser executions.
+- Retained the existing per-question spring progress bar and seven-case limit. A 45-second browser checking timeout or execution/report failure leaves the saved code available for staff review and advances. Save/network failures retain the local draft and retry autosave; the UI explicitly distinguishes local storage from server confirmation.
+- Browser test/result endpoints support active draft questions with entry/deadline authorization. Draft results do not finalize the assessment or queue grading jobs. Changed code is rejected during result persistence; final grading reuses results matching the saved language/code/tests.
+- Onboarding now returns fresh, permission-scoped batches directly, including CodeVita classes, with a Refresh batches control and course names in the selector. No coordinator access was broadened.
+- Added tools/reports/assessment-answers.sql for read-only review of saved code/MCQ answers in Supabase.
+- Validation: frontend production build/TypeScript and backend build passed. Browser-grading and integration suites: 39 tests passed, including per-question draft grading, saved-code retention after errors, final-result reuse, CodeVita batch visibility and restricted coordinator scope. Initial sandbox run could not bind a local port; reran with local-server permission successfully. No hosted data was changed; not pushed.
+
+## 2026-12-07 — Assessment skip navigation
+- Added a separate Next question action for coding and MCQ questions, alongside Previous and Submit & next. On the last question, the skip action opens Review submission.
+- Navigation preserves per-question drafts through existing autosave/local caching and does not run tests. Stale test progress is cleared when navigating. Navigation is disabled during saving/checking or after expiry; Previous is disabled on the first question.
+- Validation: frontend production build and TypeScript passed; git diff whitespace check passed. No backend or grading behavior changed in this follow-up; not pushed.

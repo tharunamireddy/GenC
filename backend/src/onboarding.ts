@@ -25,7 +25,7 @@ export class Onboarding{
  @Get()async options(@Req() req:Request){
   const u=await this.staff(req),scope=this.scopes(u),groups=await this.security.classes(u);
   const colleges=(await this.db.docs('college')).filter(c=>(!scope.collegeIds?.length||scope.collegeIds.includes(c.id))&&(!scope.classIds?.length||groups.some(g=>g.college_id===c.id)));
-  return {colleges:colleges.map(c=>({id:c.id,name:c.data.name})),canCreateCollege:!scope.collegeIds?.length&&!scope.classIds?.length,canCreateBatch:!scope.classIds?.length,trainers:await this.db.query("SELECT id,name FROM users WHERE active AND role='trainer' ORDER BY name"),localPreview:localPreview(),senderConnected:this.mail.configured('mail-primary')||this.mail.configured('mail-secondary')};
+  return {batches:groups.map(c=>({id:c.id,collegeId:c.college_id,name:c.data.name,branch:c.data.branch,course:c.data.course})),colleges:colleges.map(c=>({id:c.id,name:c.data.name})),canCreateCollege:!scope.collegeIds?.length&&!scope.classIds?.length,canCreateBatch:!scope.classIds?.length,trainers:await this.db.query("SELECT id,name FROM users WHERE active AND role='trainer' ORDER BY name"),localPreview:localPreview(),senderConnected:this.mail.configured('mail-primary')||this.mail.configured('mail-secondary')};
  }
  @Post('colleges')async college(@Req() req:Request,@Body() body:unknown){
   const scope=this.scopes(await this.staff(req,true));

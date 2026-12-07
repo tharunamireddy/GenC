@@ -106,12 +106,16 @@ export class AssessmentAttempts {
   });
  }
  @Get() read(@Req() req:Request,@Param('id') id:string){return this.attempt(req,id,'read').then(attempt=>({attempt}));}
- @Post('browser-tests') async browserTests(@Req() req:Request,@Param('id') id:string){
+ @Post('browser-tests') async browserTests(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
   const {assessment,user}=await this.context(req,id,true);
   const [attempt]=await this.db.query('SELECT * FROM attempts WHERE assessment_id=$1 AND user_id=$2 AND version=$3',[id,user.id,assessment.data.version]);
-  if(!attempt?.submitted_at)throw new ForbiddenException('Submit the assessment before checking its tests.');
+  const input=z.object({questionId:z.string().optional(),entry:z.uuid().optional()}).parse(body||{});
+  if(!attempt)throw new ForbiddenException('Start the assessment first.');
+  if(!attempt.submitted_at && (!input.questionId||attempt.entry_key!==input.entry||!attempt.entry_open||new Date(attempt.deadline).getTime()<=Date.now()))throw new ForbiddenException('Enter the active assessment to check this question.');
+  if(input.questionId&&!(attempt.paper||assessment.data.questions).some((q:any)=>q.id===input.questionId))throw new BadRequestException('Unknown question.');
   const tasks=[];
   for(const original of attempt.paper||assessment.data.questions){
+   if(input.questionId&&original.id!==input.questionId)continue;
    const question={...original,language:attempt.answers[original.id]?.language||original.language};
    const code=attempt.answers[question.id]?.code;
    if(question.type==='coding'&&code&&!this.browser.matches(attempt.results?.browser?.[question.id],question,code))tasks.push({questionId:question.id,code,...await this.browser.issue(user.id,attempt.id,question,code)});
@@ -120,17 +124,19 @@ export class AssessmentAttempts {
  }
  @Post('browser-result') async browserResult(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
   const {assessment,user}=await this.context(req,id,true);
-  const input=z.object({questionId:z.string(),result:z.unknown()}).parse(body);
+  const input=z.object({questionId:z.string(),entry:z.uuid().optional(),result:z.unknown()}).parse(body);
   const [attempt]=await this.db.query('SELECT * FROM attempts WHERE assessment_id=$1 AND user_id=$2 AND version=$3',[id,user.id,assessment.data.version]);
-  if(!attempt?.submitted_at)throw new ForbiddenException();
+  if(!attempt||(!attempt.submitted_at&&(attempt.entry_key!==input.entry||!attempt.entry_open||new Date(attempt.deadline).getTime()<=Date.now())))throw new ForbiddenException();
   const original=(attempt.paper||assessment.data.questions).find((q:any)=>q.id===input.questionId&&q.type==='coding');
   const question=original?{...original,language:attempt.answers[original.id]?.language||original.language}:null;
   if(!question||!attempt.answers[question.id]?.code)throw new BadRequestException('No saved code for this question.');
   const result=await this.browser.verify(user.id,attempt.id,question,attempt.answers[question.id].code,input.result);
   await this.db.transaction(async q=>{
-   const [fresh]=await q('SELECT results FROM attempts WHERE id=$1 FOR UPDATE',[attempt.id]);
-   await q("UPDATE attempts SET results=$2,grading_status='queued' WHERE id=$1",[attempt.id,JSON.stringify({...fresh.results,browser:{...fresh.results?.browser,[question.id]:result}})]);
-   await q("INSERT INTO jobs(id,kind,data) VALUES($1,'grade',$2) ON CONFLICT DO NOTHING",['grade-browser:'+attempt.id+':'+(input.result as any).ticket,JSON.stringify({attemptId:attempt.id})]);
+   const [fresh]=await q('SELECT * FROM attempts WHERE id=$1 FOR UPDATE',[attempt.id]);
+   if(!isDeepStrictEqual(fresh.answers[question.id],attempt.answers[question.id]))throw new ConflictException('Your code changed during checking. Submit this question again.');
+   if(!fresh.submitted_at&&(fresh.entry_key!==input.entry||!fresh.entry_open||new Date(fresh.deadline).getTime()<=Date.now()))throw new ForbiddenException('This assessment entry has ended.');
+   await q("UPDATE attempts SET results=$2,grading_status=CASE WHEN submitted_at IS NULL THEN 'draft' ELSE 'queued' END WHERE id=$1",[attempt.id,JSON.stringify({...fresh.results,browser:{...fresh.results?.browser,[question.id]:result}})]);
+   if(fresh.submitted_at)await q("INSERT INTO jobs(id,kind,data) VALUES($1,'grade',$2) ON CONFLICT DO NOTHING",['grade-browser:'+attempt.id+':'+(input.result as any).ticket,JSON.stringify({attemptId:attempt.id})]);
   });
   return {passed:result.passed,total:result.total,verification:'browser'};
  }

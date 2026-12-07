@@ -411,6 +411,9 @@ test('GenC first increment: authentication, persistence, authorization and demo 
   const paper={collegeId:'review',courseId:'python-dsa',trainerId:'trainer-1',branch:'IT',name:'Batch X',startDate:'2026-01-01',endDate:'2099-12-31'};
   const batch=await send('batches',paper);assert.equal(batch.status,201);
   const bid=batch.data.id,route='batches/'+bid+'/students';
+  await db.put('codevita-test-batch','class',{name:'CSM · CodeVita Python',branch:'CSM',course:'TCS CodeVita with Python',courseId:'python-dsa',trainerIds:[]},'codevita-test-batch',null,'review');
+  const choices=(await request('/onboarding',auth)).data.batches;
+  assert.ok(choices.some(b=>b.id==='codevita-test-batch'&&b.collegeId==='review'&&b.course==='TCS CodeVita with Python'));
   const rows=Array.from({length:3},(_,i)=>({name:'Learner '+i,roll:'REVIEW-'+i,email:'learner'+i+'@example.test'}));
   const duplicate=[rows[0],{...rows[1],email:rows[0].email.toUpperCase()}];
   assert.ok((await send(route,{mode:'preview',rows:duplicate})).data.rows.every(r=>r.issues.includes('Duplicate email')));
@@ -429,6 +432,7 @@ test('GenC first increment: authentication, persistence, authorization and demo 
   const attendance=await request('/attendance/'+bid+'/2026-11-19/daily',{cookie:trainer.cookie});assert.equal(attendance.data.roster.length,3);
   assert.equal((await request('/onboarding/batches/'+bid,auth)).data.filter(s=>s.activated).length,1);
   await db.query("UPDATE users SET permissions=$1 WHERE id='coordinator'",[JSON.stringify({collegeIds:['gnits']})]);
+  assert.ok(!(await request('/onboarding',auth)).data.batches.some(b=>b.id==='codevita-test-batch'));
   assert.equal((await request('/onboarding/batches/'+bid,auth)).status,403);assert.equal((await send('batches',paper)).status,403);
  });
  }finally{await app.close();}

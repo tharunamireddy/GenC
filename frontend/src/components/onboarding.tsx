@@ -4,7 +4,7 @@ import {api,post,type PortalData} from '@/lib/api';
 import {Button,ErrorMessage} from './ui';
 
 type Option={id:string;name:string};
-type Options={colleges:Option[];trainers:Option[];canCreateCollege:boolean;canCreateBatch:boolean;localPreview:boolean;senderConnected:boolean};
+type Options={batches:{id:string;collegeId:string;name:string;branch:string;course:string}[];colleges:Option[];trainers:Option[];canCreateCollege:boolean;canCreateBatch:boolean;localPreview:boolean;senderConnected:boolean};
 type Row={name:string;roll:string;email:string};
 type Student=Row&{id:string;activated:boolean};
 type Preview=Row&{issues:string[]};
@@ -37,7 +37,7 @@ export function OnboardingPanel({data,onRefresh}:{data:PortalData;onRefresh:()=>
  const file=useRef<HTMLInputElement>(null);
  async function load(){const opts=await api<Options>('/onboarding');setOptions(opts);setCollege(id=>id||opts.colleges[0]?.id||'');}
  useEffect(()=>{void load().catch(e=>setError(e.message));},[]);
- const batches=data.classes.filter(c=>c.collegeId===college);
+ const batches=(options?.batches||data.classes).filter(c=>c.collegeId===college);
  const selected=batches.find(c=>c.id===batch)?.id||batches[0]?.id||'';
  useEffect(()=>{setRows([]);setManual(empty());setPreview([]);setUrl('');if(file.current)file.current.value='';},[selected]);
  useEffect(()=>{let live=true;setRoster([]);if(selected)api<Student[]>('/onboarding/batches/'+selected).then(r=>{if(live)setRoster(r);}).catch(e=>{if(live)setError(e.message);});return ()=>{live=false;};},[selected,version]);
@@ -46,7 +46,7 @@ export function OnboardingPanel({data,onRefresh}:{data:PortalData;onRefresh:()=>
   e.preventDefault();const fields=Object.fromEntries(new FormData(e.currentTarget));
   await perform(async()=>{
    if(step==='College'){const r=await post('/onboarding/colleges',fields);await load();setCollege(r.id);setStep('Batch');setMessage('College created. Assign its first batch.');}
-   else{const r=await post('/onboarding/batches',{...fields,collegeId:college});await onRefresh();setBatch(r.id);setStep('Students');setMessage('Batch created. Add students below.');}
+   else{const r=await post('/onboarding/batches',{...fields,collegeId:college});await onRefresh();await load();setBatch(r.id);setStep('Students');setMessage('Batch created. Add students below.');}
   });
  }
  function editRows(next:Row[]){setRows(next);setPreview([]);setError('');setMessage('');}
@@ -58,12 +58,12 @@ export function OnboardingPanel({data,onRefresh}:{data:PortalData;onRefresh:()=>
    else{setRows(list);setManual(empty());setPreview(r.rows);}
   });
  }
- return <section className="panel"><h1>Batch onboarding</h1>
+ return <section className="panel"><h1>Batch onboarding</h1><Button variant="secondary" disabled={busy} onClick={()=>void perform(load)}>Refresh batches</Button>
  {error&&<ErrorMessage message={error}/>}<p role="status">{message}</p>
  {!options?<Button onClick={()=>void perform(load)}>Load onboarding</Button>:<fieldset className="coding-settings" disabled={busy}><div className="studio-controls">
  {['Students',...(options.canCreateCollege?['College']:[]),...(options.canCreateBatch?['Batch']:[])].map(v=><Button key={v} variant={step===v?'primary':'secondary'} onClick={()=>{setStep(v);setError('');setMessage('');setUrl('');}}>{v==='Students'?'Student accounts':'Create '+v.toLowerCase()}</Button>)}</div>
  {step!=='College'&&<label>College<select aria-label="College" value={college} onChange={e=>setCollege(e.target.value)}>{options.colleges.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
- {step==='Students'?<><label>Batch<select aria-label="Batch" value={selected} onChange={e=>setBatch(e.target.value)}>{batches.map(b=><option key={b.id} value={b.id}>{b.name} · {b.branch}</option>)}</select></label>
+ {step==='Students'?<><label>Batch<select aria-label="Batch" value={selected} onChange={e=>setBatch(e.target.value)}>{batches.map(b=><option key={b.id} value={b.id}>{b.name} · {b.branch} · {b.course}</option>)}</select></label>
  {selected?<><h3>Add students</h3><p>Enter a student or upload a CSV with the header <code>name,roll,email</code>. Preview the rows before importing.</p>
  {(['name','roll','email'] as const).map(k=><label key={k}>Student {k}<input className="studio-field" value={manual[k]} onChange={e=>{setManual({...manual,[k]:e.target.value});setPreview([]);}}/></label>)}
  <div className="studio-controls"><Button variant="secondary" disabled={!Object.values(manual).some(Boolean)} onClick={()=>{editRows([...rows,manual]);setManual(empty());}}>Add another row</Button>

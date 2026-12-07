@@ -53,3 +53,30 @@ test('grading tickets and cached results are bound to the chosen language',async
  await assert.rejects(()=>service.verify('student','attempt',{...q,language:'java'},'code',body));
  const result=await service.verify('student','attempt',q,'code',body);assert.equal(service.matches(result,q,'code'),true);assert.equal(service.matches(result,{...q,language:'javascript'},'code'),false);
 });
+
+test('draft questions check individually, retain code on errors, and reuse results at final submission',async()=>{
+ const app=await createApp();await app.listen(0,'127.0.0.1');const base=await app.getUrl(),db=app.get(Db);
+ const request=async(path,auth,body)=>{const r=await fetch(base+'/api'+path,{method:body?'POST':'GET',headers:{Origin:'http://localhost:3000','Content-Type':'application/json',...(auth?{Cookie:auth.cookie,'x-csrf-token':auth.csrf}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};};
+ try{
+ const login=await request('/auth/demo',null,{account:'student-cse'}),auth={cookie:login.cookie,csrf:login.data.csrf};
+ const questions=['one','two'].map(id=>({id,type:'coding',title:id,language:'python',points:50,tests:[{input:'2',output:'4'}]}));
+ await db.put('individual-exam','assessment',{version:1,status:'published',opensAt:new Date(Date.now()-60000).toISOString(),closesAt:new Date(Date.now()+3600000).toISOString(),duration:30,questions},'cse-a');
+ const route='/assessments/individual-exam/attempt',entry=randomUUID();
+ const start=await request(route+'/start',auth,{entry,expectedEntries:0,dndAcknowledged:true});
+ const answers={one:{code:'print(4)',language:'python'},two:{code:'unfinished code',language:'python'}};
+ const saved=await request(route+'/save',auth,{entry,revision:0,answers});assert.equal(saved.status,201);
+ assert.equal((await request(route+'/browser-tests',auth,{questionId:'one',entry:randomUUID()})).status,403);
+ const issued=await request(route+'/browser-tests',auth,{questionId:'one',entry});assert.equal(issued.status,201);assert.equal(issued.data.tasks.length,1);assert.equal(issued.data.tasks[0].questionId,'one');
+ const result={ticket:issued.data.tasks[0].ticket,outputs:[{stdout:'4',success:true}]};
+ assert.equal((await request(route+'/browser-result',auth,{questionId:'one',entry,result})).status,201);
+ const [draft]=await db.query('SELECT * FROM attempts WHERE id=$1',[start.data.id]);assert.equal(draft.grading_status,'draft');assert.equal(draft.submitted_at,null);assert.deepEqual(draft.answers,answers);assert.equal(draft.results.browser.one.passed,1);
+ assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE data->>'attemptId'=$1",[start.data.id]))[0].n,0);
+ assert.equal((await request(route+'/browser-tests',auth,{questionId:'one',entry})).data.tasks.length,0);
+ // An execution/report error does not remove the second answer.
+ assert.equal((await request(route+'/browser-result',auth,{questionId:'two',entry,result})).status,400);
+ assert.deepEqual((await db.query('SELECT answers FROM attempts WHERE id=$1',[start.data.id]))[0].answers,answers);
+ await request(route+'/submit',auth,{entry,revision:saved.data.revision,answers});
+ await app.get(Grading).gradeAttempt(start.data.id);
+ const [final]=await db.query('SELECT * FROM attempts WHERE id=$1',[start.data.id]);assert.equal(final.results.questions.one.points,50);assert.equal(final.results.questions.two.pending,true);assert.equal(final.answers.two.code,'unfinished code');
+ }finally{await app.close();}
+});

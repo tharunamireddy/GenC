@@ -185,31 +185,56 @@ function AttemptDialog({exam,userId,onClose}:AttemptProps) {
  },[attempt?.status,refresh]);
  const available=Date.parse(exam.opensAt)<=Date.now() && Date.now()<Date.parse(exam.closesAt);
  const [testProgress,setTestProgress]=useState<{completed:number;total:number;passed?:number}|null>(null);
- const [checking,setChecking]=useState(false),[checkRetry,setCheckRetry]=useState(0);
- useEffect(()=>{
-  if(!attempt?.submittedAt||attempt.status==='graded')return;
-  const controller=new AbortController();let alive=true;
-  setChecking(true);
-  void (async()=>{
-   try{
-    const {tasks}=await post<{tasks:(BrowserTests&{questionId:string;code:string})[]}>(path+'/browser-tests',{});
-    const total=tasks.reduce((sum,task)=>sum+task.inputs.length,0);let completed=0,passed=0;setTestProgress({completed:0,total});
+ const [checking,setChecking]=useState(false);
+ const questionController=useRef<AbortController|null>(null);
+ useEffect(()=>()=>questionController.current?.abort(),[]);
+ async function submitQuestion(){
+  const row=current.current,key=entry.current,q=question;
+  if(!row||!key||!q||locked.current||checking)return;
+  locked.current=true;setBusy(true);setChecking(true);setError('');setTestProgress(null);
+  const snapshot={...latest.current};
+  if(q.type==='coding'&&!snapshot[q.id])snapshot[q.id]={code:q.starterCode||'',language:q.language};
+  latest.current=snapshot;setAnswers(snapshot);cache(row,snapshot);dirty.current=true;
+  let saved=false;
+  const controller=new AbortController();questionController.current=controller;
+  let timeout:ReturnType<typeof setTimeout>|undefined;
+  try{
+   const next=await post<Attempt>(path+'/save',{entry:key,answers:snapshot,revision:row.revision});
+   saved=true;dirty.current=false;cache(next);show(next);setSync('Saved to GenC');
+   if(next.submittedAt||entry.current!==key)return;
+   if(q.type==='coding'&&typeof snapshot[q.id]==='object'&&(snapshot[q.id] as {code:string}).code.trim()){
+    const {tasks}=await post<{tasks:(BrowserTests&{questionId:string;code:string})[]}>(path+'/browser-tests',{questionId:q.id,entry:key});
     for(const task of tasks){
-     const count=task.inputs.length;
-     try{const result=await checkOnDevice(task,task.code,controller.signal,p=>{if(alive)setTestProgress({completed:completed+p.completed,total});});if(controller.signal.aborted)return;const verified=await post<{passed:number}>(path+'/browser-result',{questionId:task.questionId,result});passed+=verified.passed;result.outputs.length=0;completed+=count;}
-     finally{task.inputs.length=0;task.code='';}
+     try{
+      timeout=setTimeout(()=>controller.abort(),45000);
+      setTestProgress({completed:0,total:task.inputs.length});
+      const result=await checkOnDevice(task,task.code,controller.signal,p=>setTestProgress(p));
+      const verified=await post<{passed:number;total:number}>(path+'/browser-result',{questionId:q.id,entry:key,result});
+      setTestProgress({completed:verified.total,total:verified.total,passed:verified.passed});
+      result.outputs.length=0;
+     }finally{clearTimeout(timeout);task.inputs.length=0;task.code='';}
     }
-    if(alive){setTestProgress({completed,total,passed});await refresh();}
-   }catch(e){if(alive)setError((e as Error).message);}finally{if(alive)setChecking(false);}
-  })();
-  return()=>{alive=false;controller.abort();};
- // Run once per submitted attempt, or when the student explicitly retries.
- },[attempt?.id,attempt?.submittedAt,checkRetry,path,refresh]);
+   }
+  }catch(e){
+   if(!saved){
+    setSync('Saved on this device · waiting to sync');
+    setError('Could not save to GenC yet. Your code is kept on this device. Reconnect before finishing.');
+    if(e instanceof ApiError&&e.status===409){interrupt.current();return;}
+   }else{
+    setError('Your code is saved for staff review. Checking could not finish'+(controller.signal.aborted?' within 45 seconds.':'.'));
+   }
+  }finally{
+   clearTimeout(timeout);questionController.current=null;locked.current=false;setBusy(false);setChecking(false);
+   if(entry.current===key&&!current.current?.submittedAt){
+    if(index<questions.length-1)setIndex(index+1);else setReview(true);
+   }
+  }
+ }
  const remaining=attempt?Math.max(0,Math.ceil((Date.parse(attempt.deadline)-clock)/1000)):0;
  const questions=attempt?.questions||[], question=questions[index];
  const answered=Object.values(answers).filter(v=>typeof v==='number'||v.code.trim()).length;
  const solutionLanguage=question&&typeof answers[question.id]==='object'?(answers[question.id] as {language:string}).language:question?.language;
- const disabled=remaining===0||conflict.current;
+ const disabled=remaining===0||conflict.current||checking;
  async function close(){
   if(locked.current||active||reporting)return;
   onClose();
@@ -235,13 +260,14 @@ function AttemptDialog({exam,userId,onClose}:AttemptProps) {
        {question.samples?.map((sample,i)=><div className="sample-block" key={i}><strong>Example {i+1}</strong><p>Input</p><pre>{sample.input}</pre><p>Output</p><pre>{sample.output}</pre>{sample.explanation&&<p>{sample.explanation}</p>}</div>)}</section>
        <section><h4>Your solution</h4>{exam.id==='gnits-java-challenge-20261201'&&<label>Language<select className="studio-field" aria-label="Solution language" value={solutionLanguage} disabled={disabled} onChange={e=>{const previous=answers[question.id];if(typeof previous==='object')sessionStorage.setItem(`genc.language.${userId}.${question.id}.${previous.language}`,previous.code);const language=e.target.value;const code=sessionStorage.getItem(`genc.language.${userId}.${question.id}.${language}`)??(language==='java'?question.starterCode||'':language==='python'?'# Read input and write your solution.\n':'// Read stdin with readline(); print with console.log().\n');edit(question,{language,code});}}> <option value="java">Java</option><option value="python">Python</option><option value="javascript">JavaScript</option></select></label>}<Editor key={'editor-'+question.id} label="Your solution" readOnly={disabled} language={solutionLanguage} value={(answers[question.id] as {code:string})?.code??question.starterCode??''} onChange={code=>edit(question,{language:solutionLanguage,code})}/><AssessmentRun language={solutionLanguage as 'python'|'java'|'javascript'} key={'run-'+question.id+'-'+solutionLanguage} path={path} entry={entry.current} questionId={question.id} initialInput={question.samples?.[0]?.input||''} code={(answers[question.id] as {code:string})?.code??question.starterCode??''} disabled={disabled}/></section></div>}
 
-     <div className="attempt-actions"><Button variant="secondary" disabled={index===0} onClick={()=>setIndex(index-1)}>Previous</Button>
-      {index<questions.length-1?<Button onClick={()=>setIndex(index+1)}>Next question</Button>:<Button disabled={disabled} onClick={()=>setReview(true)}>Review submission</Button>}</div></>}
+     <div className="attempt-actions"><Button variant="secondary" disabled={index===0||busy||disabled} onClick={()=>{setTestProgress(null);setIndex(index-1);}}>Previous</Button>
+      <Button variant="secondary" disabled={busy||disabled} onClick={()=>{setTestProgress(null);if(index<questions.length-1)setIndex(index+1);else setReview(true);}}>{index<questions.length-1?'Next question':'Review submission'}</Button>
+      <Button disabled={disabled||busy} onClick={()=>void submitQuestion()}>{checking?'Saving & checking…':index<questions.length-1?'Submit & next':'Submit & review'}</Button></div></>}
    </div>}
   {testProgress&&<TestProgress {...testProgress} failed={!!error&&!checking}/>}
   {attempt?.submittedAt&&<SubmissionCelebration id={attempt.id}/>}
-  {attempt?.submittedAt&&<section className="assess-brief"><h3 className="assess-meta"><ShieldCheck size={19}/>Submitted</h3>{attempt.status!=='graded'&&!checking&&<Button variant="secondary" onClick={()=>setCheckRetry(n=>n+1)}>Retry code verification</Button>}<p>Received {new Date(attempt.submittedAt).toLocaleString()}.</p>
-   <p role="status">{checking?'Checking your saved code on this device…':attempt.status==='graded'?'Score: '+attempt.score+'%'+(attempt.verification==='browser'?' · Checked on this device':''):(attempt.status==='awaiting_browser'||attempt.status==='awaiting_runner')?'Your code is saved. Keep this page open to finish browser verification.':attempt.status==='grading_failed'?'Grading needs staff attention. Your submission is saved.':'Your submission is queued for grading.'}</p>
+  {attempt?.submittedAt&&<section className="assess-brief"><h3 className="assess-meta"><ShieldCheck size={19}/>Submitted</h3><p>Received {new Date(attempt.submittedAt).toLocaleString()}.</p>
+   <p role="status">{checking?'Checking your saved code on this device…':attempt.status==='graded'?'Score: '+attempt.score+'%'+(attempt.verification==='browser'?' · Checked on this device':''):(attempt.status==='awaiting_browser'||attempt.status==='awaiting_runner')?'Your code is saved. Questions that could not be checked are available for staff review.':attempt.status==='grading_failed'?'Grading needs staff attention. Your submission is saved.':'Your submission is queued for grading.'}</p>
    <Button variant="secondary" onClick={onClose}>Done</Button></section>}
  <ToastStack className="assessment-toast-stack" label="Assessment notifications"/></Modal>;
 }
