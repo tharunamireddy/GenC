@@ -113,6 +113,8 @@ export default function CodeStudio({userId,guided=false,onPythonSuccess}:{userId
    <VelocityTabs className="workspace-switch" label="Language" options={modes} value={mode} onChange={value=>{clearOutput();update(p=>({...p,mode:value as Mode}));}}/>
    <label className="lab-assist"><input type="checkbox" role="switch" checked={assist} onChange={e=>setAssist(e.target.checked)}/><span className="lab-switch-track" aria-hidden="true"/>Autocomplete</label>
   </div>
+  {debug && <StudioDebugger code={source} language={mode} stdin={project.stdin} onClose={()=>setDebug(false)}/>}
+  <div className="lab-editing" hidden={debug}>
   <section className="lab-pane lab-source" aria-label="Source editor">
    <header><div className="lab-file"><Code2 size={17}/>{mode==='web'?<VelocityTabs className="lab-file-tabs" label="Project files" value={file}
     options={(['html','css','script'] as const).map(value=>({value,label:filenames[value]}))}
@@ -133,11 +135,12 @@ export default function CodeStudio({userId,guided=false,onPythonSuccess}:{userId
    {error&&<ErrorMessage message={error}/>}
   </div>:<>
    <div className="lab-runbar">{(mode==='python'||mode==='javascript')&&<Button variant="secondary" disabled={busy||debug} onClick={()=>{clearOutput();setDebug(true);}}>Debug</Button>}<Button className={guided?'python-guide-run':''} onClick={run} disabled={busy}><Play size={15}/>{busy?'Running…':'Run code'}</Button></div>
-   {debug&&<StudioDebugger code={source} language={mode} stdin={project.stdin} onClose={()=>setDebug(false)}/>}
+
    {!debug&&<section className="lab-console" aria-label="Execution output"><header><strong><Terminal size={16}/>Console</strong><span role="status">{status}</span></header>
     <pre>{output||(!error&&status==='Ready'?'›':'')}</pre>{error&&<ErrorMessage message={error}/>}
    </section>}
   </>}
+  </div>
   <details className="lab-pane lab-projects"><summary><FolderOpen size={17}/>Local projects</summary>
    <div className="lab-save"><label>Project name<input className="studio-field" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label><Button variant="secondary" disabled={!name.trim()} onClick={()=>void manage('save',name.trim())}><Save size={15}/>Save locally</Button></div>
    {saved.map(id=><div className="lab-saved" key={id}><strong>{id}</strong><button onClick={()=>void manage('open',id)}>Open</button><button aria-label={'Delete '+id} onClick={()=>void manage('delete',id)}><Trash2 size={15}/></button></div>)}

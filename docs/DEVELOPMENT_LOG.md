@@ -524,3 +524,14 @@ Update this file after each completed development increment. Record the feature,
 - Added a separate Next question action for coding and MCQ questions, alongside Previous and Submit & next. On the last question, the skip action opens Review submission.
 - Navigation preserves per-question drafts through existing autosave/local caching and does not run tests. Stale test progress is cleared when navigating. Navigation is disabled during saving/checking or after expiry; Previous is disabled on the first question.
 - Validation: frontend production build and TypeScript passed; git diff whitespace check passed. No backend or grading behavior changed in this follow-up; not pushed.
+
+## 2026-12-11 — Code Studio debugger
+- Python and JavaScript stepping now highlights the next source line in context. The inspector names the preceding line and describes a visible change. Nested collection entries show previous and current values. Each snapshot includes the console output up to that point.
+- Students can replay the most recent 48 snapshots on their device, including after completion. The layout stacks on small screens and retains the editing session when returning from the debugger.
+- Verified in the local browser with a Python list update and JavaScript addition. Checked changed values, source highlighting, printed output, completion, and stepping back and forward. Frontend production build and TypeScript passed.
+
+## 2026-12-11 — SRMIST Ramapuram CS syllabus import
+- Prepared a repeatable Supabase SQL import for SRMIST Ramapuram, a CS Core DSA with Python batch, and the supplied 10-day syllabus. It retains the day-specific concepts, Python implementation notes, demonstrations, assignments, LeetCode references, and daily checks.
+- Scheduled 9–19 December 2026 with Sunday 13 December excluded: ten teaching days, six hours per day, 60 hours total. The batch uses the existing `python-dsa` course and receives its standard practice questions on backend startup.
+- No student accounts were created: the requested roll numbers have not been supplied, and the photographed roster is too soft to safely pair every name with a roll. A later student import should use each confirmed roll as login ID and initial password, storing only a password hash.
+- Verified the SQL runs twice in disposable PGlite without duplication and produces exactly one college, one class, and one syllabus. No hosted database was changed.
