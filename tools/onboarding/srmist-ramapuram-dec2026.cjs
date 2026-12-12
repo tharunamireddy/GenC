@@ -102,7 +102,7 @@ const insert = (id, kind, data, classId = null) =>
   `INSERT INTO public.documents(id,kind,college_id,class_id,data) VALUES(${quote(id)},${quote(kind)},${quote(collegeId)},${classId ? quote(classId) : 'NULL'},${json(data)}) ON CONFLICT(id) DO NOTHING;`;
 
 const college = {name:'SRM Institute of Science and Technology, Ramapuram Campus',shortName:'SRMIST Ramapuram',code:'SRMIST-RMP',location:'Ramapuram, Chennai',accessPolicy:'revoke',endDate:'2026-12-19'};
-const batch = {name:'CS · Core DSA with Python',branch:'CS',course:'Core DSA with Python',courseId:'python-dsa',language:'python',trainerIds:[],startDate:'2026-12-09',endDate:'2026-12-19',schedule:'9–19 December 2026 · Monday–Saturday · 6 hours per day · 60 hours',accessPolicy:'inherit'};
+const batch = {name:'CS · Batch B · Python 4',branch:'CS',course:'Core DSA with Python',courseId:'python-dsa',language:'python',trainerIds:[],startDate:'2026-12-09',endDate:'2026-12-19',schedule:'9–19 December 2026 · Monday–Saturday · 6 hours per day · 60 hours',accessPolicy:'inherit'};
 const syllabus = {
   revision: 0, title:'LEARNSQUARE x SRMIST | 10-Day Core DSA with Python',
   totalHours:60, hoursPerDay:6, conceptPracticeRatio:'30% concept · 70% practice',
@@ -113,7 +113,9 @@ const syllabus = {
 const sql = [
   'BEGIN;',
   insert(collegeId,'college',college),
-  insert(batchId,'class',batch,batchId),
+  // Preserve any coordinator edits if the batch already exists; only correct the batch label.
+  insert(batchId,'class',batch,batchId).replace('ON CONFLICT(id) DO NOTHING;',
+    `ON CONFLICT(id) DO UPDATE SET data=jsonb_set(public.documents.data,'{name}',${json(batch.name)}) WHERE public.documents.kind='class' AND public.documents.college_id=${quote(collegeId)};`),
   insert(`syllabus-${batchId}`,'syllabus',syllabus,batchId),
   'COMMIT;'
 ].join('\n') + '\n';

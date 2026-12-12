@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {javascriptLanguage} from '@codemirror/lang-javascript';
-import {Braces, ChevronLeft, ChevronRight, Code2, Terminal, X} from 'lucide-react';
+import {ArrowRight, Braces, ChevronLeft, ChevronRight, CircleHelp, Code2, Play, Terminal, X} from 'lucide-react';
 import CodeEditor from './code-editor';
 
 type Variable = {name:string; text:string; children?:Variable[]};
@@ -13,18 +13,20 @@ function firstChange(values:Variable[], previous:Variable[], parent=''):string |
  for (const value of values) {
   const old = previous.find(item => item.name === value.name);
   const path = parent ? parent+'['+value.name+']' : value.name;
-  if (!old) return path+' appeared with value '+value.text+'.';
+  if (!old) return value.children?.length
+   ? `Created ${path} with ${value.children.filter(item=>item.name!=='…').length} visible items.`
+   : `Set ${path} to ${value.text}.`;
   if (value.children && old.children) {
    const detail = firstChange(value.children,old.children,path);
    if (detail) return detail;
   }
-  if (value.text !== old.text) return path+' changed from '+old.text+' to '+value.text+'.';
+  if (value.text !== old.text) return `Changed ${path} from ${old.text} to ${value.text}.`;
  }
  const missing = previous.find(item => !values.some(value => value.name === item.name));
  if (missing) return (parent ? parent+'['+missing.name+']' : missing.name)+' is no longer visible.';
 }
 
-function Values({values, previous, nested=false}:{values:Variable[];previous:Variable[];nested?:boolean}) {
+function Values({values, previous, nested=false, visualized=new Set<string>()}:{values:Variable[];previous:Variable[];nested?:boolean;visualized?:Set<string>}) {
  const oldValues = new Map(previous.map(variable => [variable.name, variable]));
  const removed = previous.filter(old => !values.some(variable => variable.name === old.name));
  return <ul className={nested?'debug-cells':'debug-vars'}>
@@ -39,17 +41,48 @@ function Values({values, previous, nested=false}:{values:Variable[];previous:Var
      {old && old.text !== variable.text && <><del>{old.text}</del><span aria-label="changed to"> → </span></>}
      <code>{variable.text}</code>
     </div>
-    {!!variable.children?.length && <Values values={variable.children} previous={old?.children||[]} nested/>}
+    {!!variable.children?.length && (nested||!visualized.has(variable.name)) && <Values values={variable.children} previous={old?.children||[]} nested/>}
    </li>;
   })}
   {removed.map(item=><li className="debug-removed" key={'removed:'+item.name}><code>{item.name}</code><small>No longer visible</small></li>)}
  </ul>;
 }
 
+function VisualState({values,previous}:{values:Variable[];previous:Variable[]}) {
+ const collections=values.filter(value=>value.children?.length).slice(0,2);
+ const indices=values.filter(value=>/^(i|j|index|left|right|start|end|low|high|mid|slow|fast)$/i.test(value.name)&&/^-?\d+$/.test(value.text));
+ if(!collections.length)return null;
+ return <section className="debug-visual" aria-label="Visual state">
+  <h3><Braces size={16}/>Visual state</h3>
+  <div className="debug-visual-body">{collections.map(collection=>{
+   const old=previous.find(item=>item.name===collection.name);
+   const entries=collection.children?.filter(item=>item.name!=='…')||[];
+   const array=/^(list|tuple|array)\b/i.test(collection.text);
+   const pointers=array?indices.filter(pointer=>Number(pointer.text)>=0&&Number(pointer.text)<entries.length):[];
+   return <div className="debug-collection" key={collection.name}>
+    <div className="debug-collection-heading"><strong>{collection.name}</strong><span>{collection.text}</span></div>
+    <div className={array?'debug-array':'debug-map'}>
+     {entries.map(entry=>{
+      const was=old?.children?.find(item=>item.name===entry.name);
+      const changed=entry.text!==was?.text;
+      const at=pointers.filter(pointer=>pointer.text===entry.name);
+      return <div className="debug-cell" data-changed={changed} data-pointed={!!at.length} key={entry.name}>
+       {!!at.length&&<span className="debug-pointer">{at.map(pointer=>pointer.name).join(' · ')}<span aria-hidden="true">↓</span></span>}
+       <code>{entry.text}</code><small>{entry.name}</small>
+      </div>;
+     })}
+    </div>
+    {pointers.length>0&&<p className="debug-visual-note">{pointers.map(pointer=>`${pointer.name} points to ${collection.name}[${pointer.text}]`).join(' · ')}</p>}
+   </div>;
+  })}</div>
+ </section>;
+}
+
 export function StudioDebugger({language,code,stdin,onClose}:Props) {
  const [frames,setFrames] = useState<Frame[]>([]);
  const [cursor,setCursor] = useState(0);
  const [waiting,setWaiting] = useState(true);
+ const [playing,setPlaying] = useState(false);
  const next = useRef<()=>void>(()=>{});
  const heading = useRef<HTMLHeadingElement>(null);
  useEffect(()=>{heading.current?.focus();},[]);
@@ -96,32 +129,58 @@ export function StudioDebugger({language,code,stdin,onClose}:Props) {
  const outputPrefix=output.startsWith(before)?before:'';
  // At the oldest retained frame there may be no snapshot to compare with.
  const baseline=previous?.vars??(frame?.step===1?[]:frame?.vars||[]);
+ const sourceLines=code.split('\n');
+ const ranLine=previous?.line ? sourceLines[previous.line-1]?.trim() : '';
+ const nextLine=line ? sourceLines[line-1]?.trim() : '';
  const change = previous && firstChange(frame?.vars||[],baseline);
- const stepNote = frame?.kind==='error' ? 'Last recorded values' :
-  change || (output.length>outputPrefix.length?'New output appeared in the console.':'Visible values stayed the same.');
+ const stepNote = frame?.kind==='error' ? 'Execution stopped; these are the last recorded values.' :
+  change || (output.length>outputPrefix.length?'New text appeared in the console.':
+   /^(if|elif|else if)\b/.test(ranLine)?`Checked the condition; execution continued at line ${line||'the end'}.`:
+   /^(for|while)\b/.test(ranLine)?`Checked the loop; execution continued at line ${line||'the end'}.`:
+   'No visible values changed.');
+ const newest=frames.at(-1)?.step===cursor;
+ const visualized=new Set((frame?.vars||[]).filter(value=>value.children?.length).slice(0,2).map(value=>value.name));
+ useEffect(()=>{
+  if(!playing)return;
+  if(!frames.length||waiting)return;
+  if(frame?.kind!=='pause'&&!canReplay){setPlaying(false);return;}
+  const timer=window.setTimeout(()=>{
+   if(canReplay)setCursor(frames[index+1].step);
+   else next.current();
+  },650);
+  return ()=>window.clearTimeout(timer);
+ },[playing,waiting,frames,index,frame?.kind,canReplay]);
  return <section className="lab-pane lab-debug" aria-label="Debugger">
-  <header><h2 ref={heading} tabIndex={-1}>Debugger</h2>
+  <header className="debug-header"><div><span className="debug-kicker"><Code2 size={15}/>{language==='python'?'main.py':'index.js'}</span><h2 ref={heading} tabIndex={-1}>Follow your code</h2></div>
    <button onClick={onClose}><X size={15}/>Close debugger</button></header>
-  <div className="debug-controls">
-   <div role="status"><small>{frame?'Step '+frame.step:'Preparing session'}</small><strong>{location}</strong></div>
-   <div className="debug-buttons">
-    <button disabled={waiting||index<=0} onClick={()=>setCursor(frames[index-1].step)}><ChevronLeft size={16}/>Previous step</button>
-    <button className="debug-advance" disabled={waiting||(!canReplay&&frame?.kind!=='pause')}
-     onClick={()=>canReplay?setCursor(frames[index+1].step):next.current()}>Next step<ChevronRight size={16}/></button>
-   </div>
+  <div className="debug-controls"><div className="debug-location" role="status"><span className="debug-step">{frame?'Step '+frame.step:'Preparing'}</span><strong>{location}</strong></div>
+   <div className="debug-buttons"><button aria-label="Previous step" title="Previous step" disabled={index<=0} onClick={()=>{setPlaying(false);setCursor(frames[index-1].step);}}><ChevronLeft size={18}/></button>
+    <button className="debug-advance" disabled={waiting||(!canReplay&&frame?.kind!=='pause')} onClick={()=>{
+     if(playing){setPlaying(false);return;}setPlaying(true);
+    }}><Play size={14} fill="currentColor"/>{playing?'Pause':'Play'}</button>
+    <button disabled={waiting||(!canReplay&&frame?.kind!=='pause')} onClick={()=>{setPlaying(false);canReplay?setCursor(frames[index+1].step):next.current();}}>Next step<ChevronRight size={16}/></button></div>
   </div>
+  <div className="debug-timeline"><label htmlFor="debug-scrub">Recorded steps <strong>{frame?.step||0} / {frames.at(-1)?.step||0}</strong></label>
+   <input id="debug-scrub" type="range" min={frames[0]?.step||1} max={frames.at(-1)?.step||1} value={frame?.step||1} disabled={!frames.length} onChange={event=>{setPlaying(false);setCursor(Number(event.target.value));}} aria-label="Replay recorded steps"/>
+   <span>{newest?'Live':'Replaying'}</span></div>
   <div className="debug-layout">
    <div className="debug-source">
-    <h3><Code2 size={15}/>{language==='python'?'main.py':'index.js'}</h3>
+    <h3><Code2 size={15}/>Source <small>{line?`Next · line ${line}`:frame?.kind==='done'?'Complete':'Waiting'}</small></h3>
     <CodeEditor language={language} value={code} readOnly label="Debugger source" debugLine={line??null}/>
    </div>
-   <section className="debug-inspector" aria-label="Variable inspector">
-    <h3><Braces size={16}/>Variables</h3>
-    {previous?.line && <p className="debug-context"><strong>From line {previous.line}</strong> · {stepNote}</p>}
-    {frame?.vars?.length||baseline.length?<Values values={frame?.vars||[]} previous={baseline}/>:<p className="debug-empty">{waiting?'Waiting for a snapshot…':'No variables in scope.'}</p>}
-   </section>
+   <div className="debug-right">
+    <section className="debug-story" aria-label="Step explanation"><h3><CircleHelp size={16}/>What happened</h3>
+     {previous?.line?<><div className="debug-story-line"><span>Just ran · line {previous.line}</span><code>{ranLine||'—'}</code></div>
+      <p className="debug-change"><ArrowRight size={17}/>{stepNote}</p></>:<p className="debug-intro">{waiting?'Preparing the first step…':'The program is paused before its first line. Select Next step to see what changes.'}</p>}
+     {line&&<div className="debug-next"><span>Up next · line {line}</span><code>{nextLine||'—'}</code></div>}
+    </section>
+    <VisualState values={frame?.vars||[]} previous={baseline}/>
+    <section className="debug-inspector" aria-label="Variable inspector"><h3><Braces size={16}/>Values in memory <small>Changed values are highlighted</small></h3>
+     {frame?.vars?.length||baseline.length?<Values values={frame?.vars||[]} previous={baseline} visualized={visualized}/>:<p className="debug-empty">{waiting?'Waiting for a snapshot…':'No variables in scope.'}</p>}
+    </section>
+   </div>
   </div>
-  <section className="debug-output"><h3><Terminal size={15}/>Output</h3>
+  <section className="debug-output"><h3><Terminal size={15}/>Console output</h3>
    {output?<pre>{outputPrefix}<mark>{output.slice(outputPrefix.length)}</mark></pre>:<p>No output yet.</p>}
    {frame?.message&&<p role="alert">{frame.message}</p>}
   </section>

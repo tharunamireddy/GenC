@@ -535,3 +535,14 @@ Update this file after each completed development increment. Record the feature,
 - Scheduled 9–19 December 2026 with Sunday 13 December excluded: ten teaching days, six hours per day, 60 hours total. The batch uses the existing `python-dsa` course and receives its standard practice questions on backend startup.
 - No student accounts were created: the requested roll numbers have not been supplied, and the photographed roster is too soft to safely pair every name with a roll. A later student import should use each confirmed roll as login ID and initial password, storing only a password hash.
 - Verified the SQL runs twice in disposable PGlite without duplication and produces exactly one college, one class, and one syllabus. No hosted database was changed.
+
+## 2026-12-11 — SRMIST Batch B · Python 4 roster
+- Updated the CS class label to Batch B · Python 4 while preserving existing coordinator edits on repeat import.
+- Prepared a separate SQL import for the 60 supplied student names and rolls, including the six corrected entries and row 220 as Srinivas P. Meenu Manoj uses the corrected roll ending 0085.
+- Login ID and initial password are each the full roll number; only bcrypt password hashes are written to SQL. Placeholder `.invalid` email addresses are used until real student emails are supplied. The roster and generated account SQL remain outside Git.
+- Validated 60 unique rolls, all names and corrected records, password verification, and a second idempotent import in disposable PGlite. Hosted Supabase has not been changed.
+
+## 2026-12-12 — Code Studio debugger clarity
+- Redesigned the debugger around the source line, a single step explanation, visual collection cells, memory values, console output, and a recorded-step timeline. Array index variables such as `i`, `left`, and `right` point to their current cell; changed cells and values are highlighted.
+- Added Play/Pause, Previous, Next, and replay scrubbing. The explanation distinguishes the line that just ran from the line about to run, avoiding a misleading execution label.
+- Verified Python stepping and playback in a local browser using a two-sum trace. Checked the changing array pointer, variable values, source highlight, and timeline. Frontend production build and TypeScript passed. The temporary preview route and temporary demo shortcut were removed after review.

@@ -62,37 +62,66 @@ html .code-lab .lab-file-tabs .velocity-tabs-indicator .lens-surface {inset:0 5p
 @media(max-width:500px){.code-lab .lab-file-tabs button{padding-inline:4px}.lab-browser header{padding:8px}.lab-preview-tools{gap:6px}}
 .lab-preview-tools label{white-space:nowrap;flex:0 0 auto;min-width:max-content}
 .lab-preview-tools label input{flex:none;width:1em}
-.lab-debug > header {padding:12px 18px}
-.lab-debug h2 {margin:0;color:var(--ink);font:650 1.1rem Inter,sans-serif;letter-spacing:-.035em}
+.lab-debug {background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(22px)}
+.lab-debug > header {padding:18px 22px}
+.lab-debug h2 {margin:3px 0 0;color:var(--ink);font:700 1.35rem Inter,sans-serif;letter-spacing:-.045em}
 .lab-debug h2:focus {outline:0}
-.lab-debug button {display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);padding:9px 12px;font:600 .8rem Inter,sans-serif}
-.debug-controls,.debug-buttons,.lab-debug h3,.debug-pair {display:flex;align-items:center;gap:8px}
-.debug-controls {justify-content:space-between;flex-wrap:wrap;padding:14px 18px;background:var(--blue-soft)}
-.debug-controls small,.debug-controls strong {display:block}
-.debug-controls small,.debug-context,.debug-empty {font-size:.79rem;color:var(--muted)}
-.debug-controls strong {font-size:.98rem;margin-top:3px}
-.lab-debug .debug-advance {background:var(--ink);color:var(--surface);border-color:var(--ink)}
-.debug-layout {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
-.debug-source,.debug-inspector {min-width:0}
-.debug-source {border-inline-end:1px solid var(--line)}
-.lab-debug h3 {margin:0;padding:12px 15px;color:var(--ink);font:600 .83rem Inter,sans-serif;letter-spacing:0}
-.debug-source h3 {border-bottom:1px solid var(--line);font-family:ui-monospace,monospace}
+.debug-kicker {display:inline-flex;align-items:center;gap:6px;color:var(--blue);font:.72rem ui-monospace,monospace}
+.lab-debug button {display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:12px;background:var(--glass-tint,var(--surface));color:var(--ink);padding:10px 13px;font:600 .8rem Inter,sans-serif;transition:transform .18s,box-shadow .18s,background-color .18s}
+.lab-debug button:hover:not(:disabled) {transform:translateY(-1px);box-shadow:0 5px 15px #171b4020}
+.lab-debug button:active:not(:disabled) {transform:scale(.97)}
+.debug-controls,.debug-buttons,.lab-debug h3,.debug-pair,.debug-collection-heading {display:flex;align-items:center;gap:9px}
+.debug-controls {justify-content:space-between;flex-wrap:wrap;gap:14px;padding:16px 22px;background:color-mix(in srgb,var(--blue-soft) 64%,var(--surface))}
+.debug-location {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.debug-location strong {font-size:.94rem}
+.debug-step {display:inline-flex;align-items:center;padding:7px 10px;border-radius:9px;background:var(--ink);color:var(--surface);font:.72rem ui-monospace,monospace}
+.lab-debug .debug-advance {background:var(--blue);color:white;border-color:var(--blue)}
+.debug-timeline {display:flex;align-items:center;gap:14px;padding:11px 22px;border-bottom:1px solid var(--line);font-size:.75rem;color:var(--muted)}
+.debug-timeline label {white-space:nowrap}.debug-timeline strong {color:var(--ink);margin-left:3px}
+.debug-timeline input {flex:1;width:auto;padding:0;margin:0;accent-color:var(--blue);cursor:pointer}
+.debug-timeline span {font-size:.7rem;color:var(--blue);min-width:56px;text-align:right}
+.debug-layout {display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);align-items:start}
+.debug-source,.debug-right,.debug-inspector {min-width:0}
+.debug-source {position:sticky;top:0;border-inline-end:1px solid var(--line)}
+.lab-debug h3 {margin:0;padding:13px 16px;color:var(--ink);font:650 .84rem Inter,sans-serif;letter-spacing:0}
+.lab-debug h3 small {margin-left:auto;font:.72rem Inter,sans-serif;color:var(--muted)}
+.debug-source h3 {border-bottom:1px solid var(--line)}
+.debug-source h3 small {color:var(--blue)}
 .debug-source .cm-editor {font-size:.87rem}
 .debug-source .cm-editor .debug-marked-line {background:var(--blue-soft);box-shadow:inset 3px 0 var(--blue)}
 .debug-source .cm-editor .cm-activeLine:not(.debug-marked-line) {background:transparent}
 .debug-source .cm-activeLineGutter {background:transparent}
-.debug-inspector {max-height:calc(55vh + 40px);overflow:auto}
-.debug-context,.debug-empty {margin:0 15px 12px}
+.debug-right {display:grid;gap:15px;padding:16px;background:color-mix(in srgb,var(--surface-muted) 62%,transparent)}
+.debug-story,.debug-visual,.debug-inspector {border:1px solid var(--line);border-radius:15px;background:var(--glass-tint,var(--surface));box-shadow:0 4px 20px #101a3010;overflow:hidden}
+.debug-story>h3,.debug-visual>h3,.debug-inspector>h3 {border-bottom:1px solid var(--line)}
+.debug-story-line,.debug-next {display:grid;gap:5px;padding:11px 16px}
+.debug-story-line span,.debug-next span {font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.debug-story-line code,.debug-next code {font:.82rem/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.debug-change {display:flex;gap:8px;align-items:flex-start;margin:2px 16px 14px;padding:11px 12px;border-radius:10px;background:var(--blue-soft);color:var(--ink);font-size:.83rem;line-height:1.5}
+.debug-change svg {color:var(--blue);flex:none;margin-top:2px}
+.debug-next {margin:0 16px 15px;border:1px solid color-mix(in srgb,var(--blue) 35%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--blue-soft) 47%,var(--surface))}
+.debug-next span {color:var(--blue)}
+.debug-intro,.debug-empty {font-size:.82rem;color:var(--muted);margin:12px 16px;line-height:1.5}
+.debug-visual-body {display:grid;gap:16px;padding:14px 16px}
+.debug-collection-heading {justify-content:space-between;font-size:.81rem}
+.debug-collection-heading span {font:.7rem ui-monospace,monospace;color:var(--muted)}
+.debug-array,.debug-map {display:flex;flex-wrap:wrap;gap:8px;margin-top:30px}
+.debug-cell {position:relative;display:grid;place-items:center;gap:3px;min-width:48px;min-height:55px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);transition:transform .25s,background-color .25s,border-color .25s}
+.debug-cell[data-pointed=true] {border-color:var(--blue);background:var(--blue-soft);box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 18%,transparent)}
+.debug-cell[data-changed=true] {border-color:#25a67c;background:color-mix(in srgb,#25a67c 12%,var(--surface))}
+.debug-cell code {font:650 .9rem ui-monospace,monospace;overflow-wrap:anywhere}
+.debug-cell small {font:.66rem ui-monospace,monospace;color:var(--muted)}
+.debug-pointer {position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;color:var(--blue);font:700 .7rem ui-monospace,monospace;white-space:nowrap}
+.debug-visual-note {margin:10px 0 0;color:var(--muted);font-size:.72rem}
 .debug-vars,.debug-cells {list-style:none;margin:0;padding:0}
-.debug-vars {display:grid;gap:7px;padding:0 14px 14px}
+.debug-vars {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;padding:14px}
 .debug-cells {display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
-.debug-vars li {min-width:0;max-width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);overflow-wrap:anywhere}
+.debug-vars li {min-width:0;max-width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow-wrap:anywhere}
 .debug-pair {justify-content:space-between}
-.debug-pair small,.debug-removed small {color:var(--muted);font-size:.69rem}
+.debug-pair small,.debug-removed small {color:var(--blue);font-size:.68rem}
 .debug-vars [data-changed=true] {border-color:color-mix(in srgb,var(--blue) 48%,var(--line))}
-.debug-vars [data-changed=true] > .debug-pair small {color:var(--blue)}
 .debug-key {font-weight:650}
-.debug-value {font:.86rem/1.5 ui-monospace,monospace;margin-top:2px}
+.debug-value {font:.81rem/1.5 ui-monospace,monospace;margin-top:3px}
 .debug-value del,.debug-cells .debug-key {color:var(--muted)}
 .debug-cells .debug-key {font-size:.72rem}
 .debug-removed small {margin-inline-start:8px}
@@ -101,15 +130,7 @@ html .code-lab .lab-file-tabs .velocity-tabs-indicator .lens-surface {inset:0 5p
 .debug-output pre,.debug-output p {font:.84rem/1.5 ui-monospace,monospace;margin:0;max-height:12rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#c3cde1}
 .debug-output mark {color:#c5f2d7;background:transparent}
 .debug-output [role=alert] {margin-top:8px;color:#ffd0ca}
-@media(max-width:740px){
- .debug-layout {grid-template-columns:minmax(0,1fr)}
- .debug-source {border-inline-end:none;border-bottom:1px solid var(--line)}
- .debug-source .cm-scroller {max-height:34vh}
- .debug-inspector {max-height:40vh}
-}
-@media(prefers-reduced-motion:no-preference){
- .debug-advance:active:not(:disabled) {transform:scale(.98)}
- .debug-value {transition:color .16s}
-}
+@media(max-width:780px){.debug-layout {grid-template-columns:minmax(0,1fr)}.debug-source {position:static;border-inline-end:none;border-bottom:1px solid var(--line)}.debug-source .cm-scroller {max-height:38vh}.debug-right {padding:12px}}
+@media(max-width:520px){.lab-debug>header,.debug-controls,.debug-timeline {padding-inline:12px}.debug-buttons {width:100%}.debug-buttons button:last-child {margin-left:auto}.debug-location strong {font-size:.82rem}.debug-timeline {gap:7px}.debug-timeline label {font-size:.68rem}.debug-timeline span {min-width:42px}.debug-vars {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.lab-debug button,.debug-cell {transition:none}}
 .lab-editing:not([hidden]) {display:contents}
-.debug-context {overflow-wrap:anywhere}
