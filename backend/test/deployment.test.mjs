@@ -66,3 +66,17 @@ test('automatic mail includes current resets but skips expired links and unrelat
   assert.deepEqual(rows.map(r=>r.id),['certificate','invite','reset']);
  }finally{globalThis.fetch=originalFetch;await db.onModuleDestroy();}
 });
+
+test('production rejects demo login and unverified staff sessions even with DEMO_MODE enabled',async()=>{
+ const {demoMode,Security}=await import('../dist/security.js');
+ process.env.NODE_ENV='production';process.env.DEMO_MODE='true';
+ try{
+  assert.equal(demoMode(),false);
+  const staff={id:'one',role:'super_admin',session_role:'super_admin'};
+  const security=new Security({query:async()=>[staff]});
+  const req={cookies:{genc_session:'test'}};
+  await assert.rejects(()=>security.session(req),/Sign in again/);
+  staff.auth_method='password';
+  assert.equal((await security.session(req)).id,'one');
+ }finally{process.env.NODE_ENV='test';process.env.DEMO_MODE='false';}
+});

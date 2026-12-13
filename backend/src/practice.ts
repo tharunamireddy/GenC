@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {BrowserGrading} from './browser-grading';
 import {sanitizeQuestion} from './grading';
 import {BadRequestException,Body,Controller,ForbiddenException,Get,ConflictException,Inject,NotFoundException,Param,Post,Req} from '@nestjs/common';
@@ -102,7 +103,13 @@ export class Practice {
   if(!choice&&!item.data.tests?.length)throw new BadRequestException('This challenge has no grading cases yet.');
   const answer=choice?z.object({choice:z.number().int().min(0).max(item.data.options.length-1)}).parse(body).choice:
    {...z.object({code:program}).parse(body),language:item.data.language};
-  const {passed,total}=!choice&&(body as any).browserResult?await this.browser.verify(user.id,'practice:'+id,{...item.data,id},(answer as any).code,(body as any).browserResult):await this.execution.grade(item.data,answer);
+  const productionCoding=!choice && process.env.NODE_ENV==='production';
+  if(productionCoding && !this.execution.configured() && (body as any).browserResult){
+   const checked=await this.browser.verify(user.id,'practice:'+id,{...item.data,id},(answer as any).code,(body as any).browserResult);
+   if(user.role==='student')await this.db.put('practice-review:'+JSON.stringify([user.id,item.class_id,id]),'practice_review',{questionId:id,answer,status:'unverified'},item.class_id,user.id,item.college_id);
+   return {passed:checked.passed,total:checked.total,awarded:0,complete:false,unverified:true};
+  }
+  const {passed,total}=!productionCoding&&!choice&&(body as any).browserResult?await this.browser.verify(user.id,'practice:'+id,{...item.data,id},(answer as any).code,(body as any).browserResult):await this.execution.grade(productionCoding?{...item.data,tests:item.data.tests.slice(0,7)}:item.data,answer);
   if(user.role!=='student')return {passed,total,awarded:0,complete:passed===total};
   if(passed!==total)return {passed,total,awarded:0,complete:false};
   return this.db.transaction(async q=>{
@@ -121,8 +128,9 @@ export class Practice {
    const activeDates=new Set(activity.filter(a=>a.count>0).map(a=>a.date));
    let streak=0;
    for(let day=Date.parse(date+'T00:00:00Z');activeDates.has(new Date(day).toISOString().slice(0,10));day-=86400000)streak++;
-   const updated={...progress,[field]:[...completed,id],practiceScore:(progress.practiceScore||0)+item.data.points,streak,activity:activity.slice(-365),...(!choice&&(body as any).browserResult?{practiceVerification:'browser'}:{})};
+   const updated={...progress,[field]:[...completed,id],practiceScore:(progress.practiceScore||0)+item.data.points,streak,activity:activity.slice(-365),...(!productionCoding&&!choice&&(body as any).browserResult?{practiceVerification:'browser'}:{})};
    await q('UPDATE documents SET data=$2,updated_at=now() WHERE id=$1',[row.id,JSON.stringify(updated)]);
+   await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'practice.credit',$3,$4)",[randomUUID(),user.id,id,JSON.stringify({classId:item.class_id,points:item.data.points,method:choice?'mcq':productionCoding||!(body as any).browserResult?'runner':'browser'})]);
    return {passed,total,awarded:item.data.points,complete:true};
   });
  }

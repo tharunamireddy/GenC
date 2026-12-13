@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS sessions (
  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  csrf TEXT NOT NULL, role TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL
 );
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS auth_method TEXT;
 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
 CREATE TABLE IF NOT EXISTS documents (
  id TEXT PRIMARY KEY, kind TEXT NOT NULL, college_id TEXT NOT NULL DEFAULT 'gnits',

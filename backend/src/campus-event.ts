@@ -39,6 +39,6 @@ export class CampusEvent {
    if(!u){const id='event-'+randomUUID();[u]=await q("INSERT INTO users(id,email,roll,name,role,college_id,class_id,password_hash,permissions) VALUES($1,$2,$3,$4,'student','gnits',$5,$6,$7) RETURNING *",[id,id+'@event.invalid',input.roll,input.name,EVENT_CLASS,randomBytes(32).toString('hex'),JSON.stringify({eventExpiresAt:new Date(Date.now()+12*3600000).toISOString()})]);}
    return u;
   });
-  return this.security.createSession(user,res);
+  return this.security.createSession(user,res,'event');
  }
 }

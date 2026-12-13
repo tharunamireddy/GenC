@@ -32,7 +32,8 @@ Run the backend on its own service with these variables set in the provider's se
 | `FRONTEND_ORIGIN` | Exact frontend HTTPS origin; no trailing slash or path. Comma-separated if needed; first origin is used for account links. |
 | `DATABASE_URL` | Persistent PostgreSQL connection URL |
 | `PG_SSL` | `1` for TLS with trusted CA; follow the database provider's connection instructions. Do not disable certificate verification. |
-| `DEMO_MODE` / `SEED_DEMO` | Both `true` only on the isolated fictional demo. Otherwise both `false`. Seeding is opt-in in production. |
+| `SECURITY_ALERT_EMAIL` | Optional staff sign-in alert mailbox. Defaults to the signed-in account’s email. Delivery requires a connected mail sender. |
+| `DEMO_MODE` / `SEED_DEMO` | Set both to `false` on hosted systems. Passwordless demo sessions are limited to local development or tests with the embedded database. |
 
 Use `/api/ready` for database readiness and `/api/health` for process liveness. Readiness returns 503 if its database query fails. It does not claim Gmail, storage or execution readiness.
 

@@ -5,7 +5,7 @@ import { compare, hash } from 'bcryptjs';
 import { Db, Query } from './db';
 
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
-export const demoMode = () => process.env.DEMO_MODE === 'true' || (process.env.NODE_ENV !== 'production' && process.env.DEMO_MODE !== 'false');
+export const demoMode = () => process.env.NODE_ENV !== 'production' && !process.env.RENDER && !process.env.DATABASE_URL && process.env.DEMO_MODE !== 'false';
 export const publicUser = (u:any) => ({id:u.id,name:u.name,email:u.email,roll:u.roll,role:u.role,baseRole:u.baseRole||u.role,collegeId:u.college_id,classId:u.class_id,active:u.active,permissions:u.permissions});
 export const isAdmin = (u:any) => ['coordinator','super_admin'].includes(u.baseRole||u.role);
 export const canManage = (u:any, action:string) => (u.baseRole||u.role)==='super_admin' || ((u.baseRole||u.role)==='coordinator' && u.permissions?.[action]!==false);
@@ -16,24 +16,37 @@ export class Security {
  async session(req:Request, mutating=false) {
   const token=req.cookies?.genc_session;
   if(typeof token!=='string') throw new UnauthorizedException('Please sign in to continue.');
-  const row=(await this.db.query(`SELECT u.*,s.csrf,s.role AS session_role FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=TRUE`,[digest(token)]))[0];
+  const row=(await this.db.query(`SELECT u.*,s.csrf,s.role AS session_role,s.auth_method FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=TRUE`,[digest(token)]))[0];
   if(row?.permissions?.eventExpiresAt&&Date.parse(row.permissions.eventExpiresAt)<=Date.now())throw new UnauthorizedException('Your 12-hour event access has ended.');
   if(!row) throw new UnauthorizedException('Your session has expired. Please sign in again.');
+  if(process.env.NODE_ENV==='production' && (row.auth_method==='demo' || (row.role!=='student' && row.auth_method!=='password')))throw new UnauthorizedException('Sign in again to verify your account.');
   if(mutating) {
    const csrf=req.headers['x-csrf-token'];
    if(typeof csrf!=='string' || csrf.length!==row.csrf.length || !timingSafeEqual(Buffer.from(csrf),Buffer.from(row.csrf))) throw new ForbiddenException('Refresh this page before trying again.');
   }
   return {...row,baseRole:row.role,role:row.session_role};
  }
- async createSession(user:any,res:Response,role=user.role) {
+ async createSession(user:any,res:Response,method:'password'|'demo'|'event',req?:Request) {
   const lifetime=user.permissions?.eventExpiresAt?Math.min(12*3600000,Date.parse(user.permissions.eventExpiresAt)-Date.now()):12*3600000;
   if(lifetime<=0)throw new UnauthorizedException('Your event access has ended.');
   const token=randomBytes(32).toString('base64url'),csrf=randomBytes(24).toString('base64url');
-  await this.db.query('INSERT INTO sessions(token_hash,user_id,csrf,role,expires_at) VALUES($1,$2,$3,$4,$5)',[digest(token),user.id,csrf,role,new Date(Date.now()+lifetime)]);
+  const role=user.role;
+  await this.db.transaction(async q=>{
+   const [account]=await q('SELECT active,role,password_hash FROM users WHERE id=$1 FOR SHARE',[user.id]);
+   if(!account?.active || account.role!==role || (method==='password' && account.password_hash!==user.password_hash))throw new UnauthorizedException('Sign in again.');
+   await q('INSERT INTO sessions(token_hash,user_id,csrf,role,expires_at,auth_method) VALUES($1,$2,$3,$4,$5,$6)',[digest(token),user.id,csrf,role,new Date(Date.now()+lifetime),method]);
+   if(isAdmin(user)){
+    const metadata={method,role,peer:req?.socket.remoteAddress,agent:req?.get('user-agent')?.slice(0,300)};
+    await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'auth.staff_login',$2,$3)",[randomUUID(),user.id,JSON.stringify(metadata)]);
+    const recipient=process.env.SECURITY_ALERT_EMAIL || user.email;
+    if(process.env.NODE_ENV==='production' && recipient && !recipient.endsWith('.example'))
+     await q('INSERT INTO mail_queue(id,recipient,subject,body) VALUES($1,$2,$3,$4)',[randomUUID(),recipient,'GenC staff sign-in',`A ${role} session started for ${user.email} at ${new Date().toISOString()}. If unexpected, reset the password and review the sign-in audit.`]);
+   }
+  });
   res.cookie('genc_session',token,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',maxAge:lifetime,path:'/'});
   return {user:publicUser({...user,baseRole:user.role,role}),csrf};
  }
- async login(email:string,password:string,res:Response) {
+ async login(email:string,password:string,res:Response,req?:Request) {
   const u=(await this.db.query('SELECT * FROM users WHERE lower(email)=$1 OR lower(roll)=$1',[email.toLowerCase().trim()]))[0];
   if(!u || !u.active || !(await compare(password,u.password_hash))) throw new UnauthorizedException('The email/roll number or password is incorrect.');
   if(!u.activated){
@@ -45,7 +58,7 @@ export class Security {
    });
    return {resetToken:token,message:'Choose your own password to finish activating your account.'};
   }
-  return this.createSession(u,res);
+  return this.createSession(u,res,'password',req);
  }
  async classes(user:any) {
   const classes=await this.db.docs('class');

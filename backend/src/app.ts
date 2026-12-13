@@ -39,14 +39,14 @@ export class AppController {
   try {const u=await this.security.session(req);return {user:publicUser(u),csrf:u.csrf,demoEnabled:demoMode()};}
   catch(e){if(e instanceof UnauthorizedException)return {user:null,csrf:null,demoEnabled:demoMode()};throw e;}
  }
- @Post('auth/login') async login(@Body() body:any,@Res({passthrough:true}) res:Response){const b=z.object({email:z.string().min(1).max(254),password:z.string().min(1).max(128)}).parse(body);return this.security.login(b.email,b.password,res);}
+ @Post('auth/login') async login(@Req() req:Request,@Body() body:any,@Res({passthrough:true}) res:Response){const b=z.object({email:z.string().min(1).max(254),password:z.string().min(1).max(128)}).parse(body);return this.security.login(b.email,b.password,res,req);}
  @Post('auth/demo') async demo(@Body() body:any,@Res({passthrough:true}) res:Response){
   if(!demoMode())throw new NotFoundException();
   const b=z.object({account:z.enum(['student-cse','student-it','student-ece','trainer','coordinator','super-admin'])}).parse(body);
   const ids={'student-cse':'student-1','student-it':'student-21','student-ece':'student-41',trainer:'trainer-1',coordinator:'coordinator','super-admin':'super-admin'};
   const [u]=await this.db.query('SELECT * FROM users WHERE id=$1 AND active=TRUE',[ids[b.account]]);
   if(!u)throw new NotFoundException('This demo account is unavailable.');
-  return this.security.createSession(u,res);
+  return this.security.createSession(u,res,'demo');
  }
  @Post('auth/logout') async logout(@Req() req:Request,@Res({passthrough:true}) res:Response){await this.security.session(req,true);await this.db.query('DELETE FROM sessions WHERE token_hash=$1',[digest(req.cookies.genc_session)]);res.clearCookie('genc_session',{path:'/',httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax'});return {ok:true};}
  @Post('auth/password/request') async requestPassword(@Body() body:any){

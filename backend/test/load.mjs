@@ -36,7 +36,7 @@ try{
   await db.query("INSERT INTO users(id,email,roll,name,role,college_id,class_id,password_hash) VALUES($1,$2,$1,$1,'student','gnits',$3,'!')",[id,id+'@example.test',classId]);
   await db.put('progress-'+id,'progress',{completed:[],practiceScore:0},classId,id);
   const [user]=await db.query('SELECT * FROM users WHERE id=$1',[id]);let token;
-  const session=await app.get(Security).createSession(user,{cookie:(_name,value)=>{token=value;}});
+  const session=await app.get(Security).createSession(user,{cookie:(_name,value)=>{token=value;}},'password');
   users.push({id,cookie:'genc_session='+token,csrf:session.csrf,entry:randomUUID(),expectedEntries:0,dndAcknowledged:true,revision:0,answers:{}});
  }
  await phase('coding-practice-library',users,async u=>{

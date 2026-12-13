@@ -11,7 +11,7 @@ import {Button,ErrorMessage,Modal} from './ui';
 const Editor=dynamic(()=>import('./code-editor'),{ssr:false});
 
 export type Challenge={type?:string;options?:string[];difficulty?:string;company?:{name:string;sourceUrl:string};starterCode?:string;inputFormat?:string;outputFormat?:string;constraints?:string;id:string;title:string;topic?:string;prompt:string;language:string;points:number;samples:{input:string;output:string;explanation?:string}[]};
-type Result={passed:number;total:number;awarded:number;complete:boolean};
+type Result={passed:number;total:number;awarded:number;complete:boolean;unverified?:boolean};
 export function PracticeChallenge({question,userId,onClose,onComplete,preview=false,children,workspace=false}:{question:Challenge;workspace?:boolean;children?:ReactNode;preview?:boolean;userId:string;onClose:()=>void;onComplete:(result?:Result)=>void}){
  const [choice,setChoice]=useState<number|null>(null);
  const mcq=question.type==='mcq';
@@ -61,7 +61,7 @@ export function PracticeChallenge({question,userId,onClose,onComplete,preview=fa
  {progress&&<TestProgress {...progress} passed={result?.passed} failed={!!error&&!busy&&!result}/>}
  {busy&&!progress&&<p role="status" className="challenge-working">{mcq?'Checking your answer…':'Running your solution…'}</p>}
  {result&&<div role="status" className={'challenge-result '+(result.complete?'passed':'retry')}>
- {result.complete?<Trophy size={23}/>:<Terminal size={23}/>}<div><strong>{result.complete?(preview?'Test passed':result.awarded?`Nicely solved. +${result.awarded} points`:'Already solved. Keep practising.'):'Not quite yet.'}</strong><p>{mcq?(result.complete?'Correct answer.':'Try another answer when you are ready.'):`${result.passed} of ${result.total} hidden tests passed.`}</p></div></div>}
+ {result.complete?<Trophy size={23}/>:<Terminal size={23}/>}<div><strong>{result.unverified?(preview?'Browser check complete':'Solution saved. Official scoring awaits verification.') :result.complete?(preview?'Test passed':result.awarded?`Nicely solved. +${result.awarded} points`:'Already solved. Keep practising.'):'Not quite yet.'}</strong><p>{mcq?(result.complete?'Correct answer.':'Try another answer when you are ready.'):`${result.passed} of ${result.total} hidden tests passed.`}</p></div></div>}
  {error&&<ErrorMessage message={error}/>}</section></div>
  <fieldset disabled={busy} className="practice-navigation">{children}</fieldset></Modal>;
 }

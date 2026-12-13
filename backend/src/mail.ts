@@ -30,7 +30,7 @@ export class Mail {
    const summary=await this.summary();
    const senders=summary.senders.sort((a,b)=>a.priority-b.priority).filter(s=>s.enabled&&s.connected);
    if(!senders.length)throw new ServiceUnavailableException('Connect a Gmail sender with OAuth before sending. Messages remain queued.');
-   const pending=await this.db.query("SELECT * FROM mail_queue WHERE status='queued' AND (NOT $1::boolean OR subject IN ('Activate your GenC account','Your GenC certificate is ready','Set your GenC password')) AND (subject<>'Activate your GenC account' OR created_at>now()-interval '24 hours') AND (subject<>'Set your GenC password' OR created_at>now()-interval '30 minutes') ORDER BY created_at LIMIT 20",[transactionalOnly]);
+   const pending=await this.db.query("SELECT * FROM mail_queue WHERE status='queued' AND (NOT $1::boolean OR subject IN ('Activate your GenC account','Your GenC certificate is ready','Set your GenC password','GenC staff sign-in')) AND (subject<>'Activate your GenC account' OR created_at>now()-interval '24 hours') AND (subject<>'Set your GenC password' OR created_at>now()-interval '30 minutes') ORDER BY created_at LIMIT 20",[transactionalOnly]);
    for(const row of pending){
     let delivered=false;
     for(const sender of senders){

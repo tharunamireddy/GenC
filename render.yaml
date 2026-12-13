@@ -22,9 +22,9 @@ services:
       - key: PG_SSL
         value: '1'
       - key: DEMO_MODE
-        value: 'true'
+        value: 'false'
       - key: SEED_DEMO
-        value: 'true'
+        value: 'false'
       - key: GENC_LOCAL_RUNNER
         value: 'false'
       - key: SUPABASE_URL

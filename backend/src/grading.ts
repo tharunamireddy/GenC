@@ -25,18 +25,23 @@ export class Grading implements OnModuleInit,OnModuleDestroy {
   for(const q of (attempt.paper || assessment.data.questions)) {
    max+=q.points;
    const browserResult=attempt.results?.browser?.[q.id];
-   if(q.type==='coding'&&this.browser.matches(browserResult,{...q,language:attempt.answers[q.id]?.language||q.language},attempt.answers[q.id]?.code)){results[q.id]=browserResult;total+=browserResult.points;continue;}
+   if(process.env.NODE_ENV!=='production'&&q.type==='coding'&&this.browser.matches(browserResult,{...q,language:attempt.answers[q.id]?.language||q.language},attempt.answers[q.id]?.code)){results[q.id]=browserResult;total+=browserResult.points;continue;}
+   if(q.type==='coding' && attempt.answers[q.id]?.code && process.env.NODE_ENV==='production' && this.execution.configured()){
+    const answer=attempt.answers[q.id];
+    const result=await this.execution.grade({...q,language:answer.language||q.language,tests:q.tests.slice(0,7)},answer);
+    results[q.id]=result;total+=result.points;continue;
+   }
    if(q.type==='coding' && attempt.answers[q.id]?.code) {pending=true;results[q.id]={pending:true,max:q.points};continue;}
    const result=await this.execution.grade(q,attempt.answers[q.id]); results[q.id]=result;total+=result.points;
   }
   await this.db.transaction(async q=>{
-   await q("UPDATE attempts SET score=$1,results=$2::jsonb || jsonb_build_object('browser',coalesce(results->'browser','{}'::jsonb)),grading_status=$3 WHERE id=$4",[max?Math.round(total/max*100):0,JSON.stringify({browser:attempt.results?.browser,verification:Object.values(results).some((r:any)=>r.verification==='browser')?'browser':'server',questions:results,gradingVersion:assessment.data.version,total,max}),pending?'awaiting_browser':'graded',id]);
+   await q("UPDATE attempts SET score=$1,results=$2::jsonb || jsonb_build_object('browser',coalesce(results->'browser','{}'::jsonb)),grading_status=$3 WHERE id=$4",[max?Math.round(total/max*100):0,JSON.stringify({browser:attempt.results?.browser,verification:Object.values(results).some((r:any)=>r.verification==='browser')?'browser':'server',questions:results,gradingVersion:assessment.data.version,total,max}),pending?(process.env.NODE_ENV==='production'?'awaiting_runner':'awaiting_browser'):'graded',id]);
    if(!pending) {
     await q("SELECT id FROM documents WHERE kind='progress' AND owner_id=$1 AND class_id=$2 FOR UPDATE",[attempt.user_id,attempt.class_id]);
     await q(`UPDATE documents SET data=jsonb_set(data,'{assessmentScore}',(SELECT to_jsonb(round(avg(score))) FROM attempts WHERE user_id=$1 AND class_id=$2 AND grading_status='graded')),updated_at=now() WHERE kind='progress' AND owner_id=$1 AND class_id=$2`,[attempt.user_id,attempt.class_id]);
    }
   });
-  return pending?'waiting_browser':'done';
+  return pending?(process.env.NODE_ENV==='production'?'waiting_runner':'waiting_browser'):'done';
  }
  async tick(){
   if(this.busy)return;this.busy=true;

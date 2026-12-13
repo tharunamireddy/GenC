@@ -28,14 +28,18 @@ export class Onboarding{
   return {batches:groups.map(c=>({id:c.id,collegeId:c.college_id,name:c.data.name,branch:c.data.branch,course:c.data.course})),colleges:colleges.map(c=>({id:c.id,name:c.data.name})),canCreateCollege:!scope.collegeIds?.length&&!scope.classIds?.length,canCreateBatch:!scope.classIds?.length,trainers:await this.db.query("SELECT id,name FROM users WHERE active AND role='trainer' ORDER BY name"),localPreview:localPreview(),senderConnected:this.mail.configured('mail-primary')||this.mail.configured('mail-secondary')};
  }
  @Post('colleges')async college(@Req() req:Request,@Body() body:unknown){
-  const scope=this.scopes(await this.staff(req,true));
+  const actor=await this.staff(req,true),scope=this.scopes(actor);
   if(scope.collegeIds?.length||scope.classIds?.length)throw new ForbiddenException('College creation requires unrestricted college access.');
   const input=z.object({name,code,location:name}).parse(body),id=input.code.toLowerCase();
-  const added=await this.db.query("INSERT INTO documents(id,kind,college_id,data) VALUES($1,'college',$1,$2) ON CONFLICT DO NOTHING RETURNING id",[id,JSON.stringify({...input,shortName:input.code,accessPolicy:'revoke'})]);
-  if(!added.length)throw new ConflictException('This code is already in use.');return {id};
+  return this.db.transaction(async q=>{
+  const added=await q("INSERT INTO documents(id,kind,college_id,data) VALUES($1,'college',$1,$2) ON CONFLICT DO NOTHING RETURNING id",[id,JSON.stringify({...input,shortName:input.code,accessPolicy:'revoke'})]);
+  if(!added.length)throw new ConflictException('This code is already in use.');
+  await q("INSERT INTO audit(id,actor_id,action,target_id) VALUES($1,$2,'college.create',$3)",[randomUUID(),actor.id,id]);
+  return {id};
+  });
  }
  @Post('batches')async batch(@Req() req:Request,@Body() body:unknown){
-  const scope=this.scopes(await this.staff(req,true));
+  const actor=await this.staff(req,true),scope=this.scopes(actor);
   const input=z.object({collegeId:name,courseId:name,trainerId:name,branch:code,name,startDate:z.iso.date(),endDate:z.iso.date()}).parse(body);
   if(scope.classIds?.length||(scope.collegeIds?.length&&!scope.collegeIds.includes(input.collegeId)))throw new ForbiddenException();
   if(input.endDate<input.startDate)throw new BadRequestException('End date precedes start date.');
@@ -47,7 +51,7 @@ export class Onboarding{
    if((await q("SELECT id FROM documents WHERE kind='class' AND college_id=$1 AND lower(data->>'name')=lower($2) AND data->>'branch'=$3",[college.id,input.name,input.branch])).length)throw new ConflictException('This branch already has a batch with that name.');
    const id=randomUUID(),data={...input,id,course:course.data.title,trainerIds:[trainer.id],accessPolicy:'inherit'};
    await q("INSERT INTO documents(id,kind,class_id,college_id,data) VALUES($1,'class',$1,$2,$3)",[id,college.id,JSON.stringify(data)]);
-   const languages:Record<string,string>={'java-dsa':'java','java-fullstack':'java','python-dsa':'python','python-fullstack':'python',mern:'javascript'};
+   await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'batch.create',$3,$4)",[randomUUID(),actor.id,id,JSON.stringify({collegeId:college.id,branch:input.branch})]);
    for(const item of batchQuestions(id,course.id)){
     await q("INSERT INTO documents(id,kind,class_id,college_id,data) VALUES($1,'question',$2,$3,$4)",[item.id,id,college.id,JSON.stringify(item.data)]);
    }
