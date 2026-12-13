@@ -8,6 +8,8 @@ import helmet from 'helmet';
 import { json } from 'express';
 import {createHash} from 'node:crypto';
 import {RequestBudget} from './network-security';
+import {ApiSecurityMonitor} from './api-security-monitor';
+import {Db} from './db';
 import { AppModule } from './app';
 
 @Catch()
@@ -34,6 +36,11 @@ export async function createApp(){
 
  const origins=(process.env.FRONTEND_ORIGIN||'http://localhost:3000,http://127.0.0.1:3000').split(',').map(s=>s.trim());
  const limits=new RequestBudget();
+ const monitor=new ApiSecurityMonitor(app.get(Db));
+ app.use((req:any,res:any,next:any)=>{
+  res.once('finish',()=>{void monitor.record(req,res.statusCode);});
+  next();
+ });
  app.use((req:any,res:any,next:any)=>{
   res.setHeader('Cache-Control','no-store');
   if(!['GET','HEAD','OPTIONS'].includes(req.method)){

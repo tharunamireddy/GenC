@@ -34,6 +34,11 @@ export class Settings {
    FROM login_events e JOIN users u ON u.id=e.user_id
    ORDER BY e.created_at DESC LIMIT 200`,[exempt]);
  }
+ @Get('security/alerts') async securityAlerts(@Req() req:Request){
+  const user=await this.staff(req);
+  if(!this.securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
+  return this.db.query("SELECT a.id,a.actor_id,a.created_at,a.data,u.name,u.roll FROM audit a LEFT JOIN users u ON u.id=a.actor_id WHERE a.action='security.api_denied' AND a.created_at>now()-interval '30 days' ORDER BY a.created_at DESC LIMIT 100");
+ }
  @Post('security/revoke') async revokeSignIn(@Req() req:Request,@Body() body:unknown){
   const user=await this.staff(req,true);
   if(!this.securityOwner(user))throw new ForbiddenException('Security review requires owner access.');

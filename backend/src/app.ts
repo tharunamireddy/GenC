@@ -7,7 +7,7 @@ import {Corrections} from './corrections';
 import {Calendar} from './calendar';
 import {Readiness} from './readiness';
 import {Certificates} from './certificates';
-import { Classroom } from './classroom';
+import { Classroom,AnnouncementUploadGuard } from './classroom';
 import { Authoring } from './authoring';
 import { Module, Controller, Get, Post, Body, Req, Res, Param, Inject, BadRequestException, NotFoundException, UnauthorizedException, ForbiddenException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { Request, Response } from 'express';
@@ -173,5 +173,5 @@ export class AppController {
  }
 }
 
-@Module({controllers:[CampusEvent,AppController,AssessmentAttempts,AssessmentSchedules,PracticeLibrary,Practice,Attendance,Onboarding,Authoring,Classroom,Certificates,Readiness,Calendar,Corrections,Settings],providers:[BrowserGrading,Db,Seed,QuestionPool,Security,Execution,Grading,Files,Mail]})
+@Module({controllers:[CampusEvent,AppController,AssessmentAttempts,AssessmentSchedules,PracticeLibrary,Practice,Attendance,Onboarding,Authoring,Classroom,Certificates,Readiness,Calendar,Corrections,Settings],providers:[AnnouncementUploadGuard,BrowserGrading,Db,Seed,QuestionPool,Security,Execution,Grading,Files,Mail]})
 export class AppModule {}

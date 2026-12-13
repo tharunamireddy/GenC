@@ -80,14 +80,14 @@ html .code-lab .lab-file-tabs .velocity-tabs-indicator .lens-surface {inset:0 5p
 .debug-timeline label {white-space:nowrap}.debug-timeline strong {color:var(--ink);margin-left:3px}
 .debug-timeline input {flex:1;width:auto;padding:0;margin:0;accent-color:var(--blue);cursor:pointer}
 .debug-timeline span {font-size:.7rem;color:var(--blue);min-width:56px;text-align:right}
-.debug-layout {display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);align-items:start}
+.debug-layout {display:grid;grid-template-columns:minmax(220px,.7fr) minmax(0,1.8fr);align-items:start}
 .debug-source,.debug-right,.debug-inspector {min-width:0}
 .debug-source {position:sticky;top:0;border-inline-end:1px solid var(--line)}
 .lab-debug h3 {margin:0;padding:13px 16px;color:var(--ink);font:650 .84rem Inter,sans-serif;letter-spacing:0}
 .lab-debug h3 small {margin-left:auto;font:.72rem Inter,sans-serif;color:var(--muted)}
 .debug-source h3 {border-bottom:1px solid var(--line)}
 .debug-source h3 small {color:var(--blue)}
-.debug-source .cm-editor {font-size:.87rem}
+.debug-source .cm-editor {font-size:.76rem}
 .debug-source .cm-editor .debug-marked-line {background:var(--blue-soft);box-shadow:inset 3px 0 var(--blue)}
 .debug-source .cm-editor .cm-activeLine:not(.debug-marked-line) {background:transparent}
 .debug-source .cm-activeLineGutter {background:transparent}
@@ -102,14 +102,14 @@ html .code-lab .lab-file-tabs .velocity-tabs-indicator .lens-surface {inset:0 5p
 .debug-next {margin:0 16px 15px;border:1px solid color-mix(in srgb,var(--blue) 35%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--blue-soft) 47%,var(--surface))}
 .debug-next span {color:var(--blue)}
 .debug-intro,.debug-empty {font-size:.82rem;color:var(--muted);margin:12px 16px;line-height:1.5}
-.debug-visual-body {display:grid;gap:16px;padding:14px 16px}
+.debug-visual-body {display:grid;gap:26px;padding:28px 24px;min-height:240px}
 .debug-collection-heading {justify-content:space-between;font-size:.81rem}
 .debug-collection-heading span {font:.7rem ui-monospace,monospace;color:var(--muted)}
-.debug-array,.debug-map {display:flex;flex-wrap:wrap;gap:8px;margin-top:30px}
-.debug-cell {position:relative;display:grid;place-items:center;gap:3px;min-width:48px;min-height:55px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);transition:transform .25s,background-color .25s,border-color .25s}
+.debug-array,.debug-map {display:flex;flex-wrap:wrap;column-gap:12px;row-gap:36px;margin-top:38px}
+.debug-cell {position:relative;display:grid;place-items:center;gap:3px;min-width:64px;min-height:78px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);transition:transform .25s,background-color .25s,border-color .25s}
 .debug-cell[data-pointed=true] {border-color:var(--blue);background:var(--blue-soft);box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 18%,transparent)}
 .debug-cell[data-changed=true] {border-color:#25a67c;background:color-mix(in srgb,#25a67c 12%,var(--surface))}
-.debug-cell code {font:650 .9rem ui-monospace,monospace;overflow-wrap:anywhere}
+.debug-cell code {font:650 1.2rem ui-monospace,monospace;overflow-wrap:anywhere}
 .debug-cell small {font:.66rem ui-monospace,monospace;color:var(--muted)}
 .debug-pointer {position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;color:var(--blue);font:700 .7rem ui-monospace,monospace;white-space:nowrap}
 .debug-visual-note {margin:10px 0 0;color:var(--muted);font-size:.72rem}
@@ -134,3 +134,20 @@ html .code-lab .lab-file-tabs .velocity-tabs-indicator .lens-surface {inset:0 5p
 @media(max-width:520px){.lab-debug>header,.debug-controls,.debug-timeline {padding-inline:12px}.debug-buttons {width:100%}.debug-buttons button:last-child {margin-left:auto}.debug-location strong {font-size:.82rem}.debug-timeline {gap:7px}.debug-timeline label {font-size:.68rem}.debug-timeline span {min-width:42px}.debug-vars {grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.lab-debug button,.debug-cell {transition:none}}
 .lab-editing:not([hidden]) {display:contents}
+
+/* Keep the current instruction readable above the enlarged visual state. */
+.debug-active-line {min-width:0;padding:18px 22px;border:1px solid color-mix(in srgb,var(--blue) 32%,var(--line));border-radius:14px;background:var(--blue-soft)}
+.debug-active-line>span {display:block;margin-bottom:9px;color:var(--blue);font-size:.76rem;font-weight:650}
+.debug-active-line>code {display:block;font:500 1.05rem/1.7 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.debug-collection-heading {flex-wrap:wrap;overflow-wrap:anywhere}
+.debug-cell {max-width:100%}
+.lab-debug button {min-height:44px;min-width:44px}
+.lab-debug button:disabled {opacity:.45;cursor:not-allowed}
+.lab-debug button:focus-visible {outline:2px solid var(--blue);outline-offset:3px}
+@media(max-width:780px){
+ .debug-right {grid-row:1}
+ .debug-source .cm-scroller {max-height:28vh!important}
+ .debug-visual-body {padding:22px 16px;min-height:180px}
+ .debug-active-line {padding:14px 16px}
+ .debug-active-line>code {font-size:.92rem}
+}

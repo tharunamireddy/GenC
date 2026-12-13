@@ -138,6 +138,12 @@ export function StudioDebugger({language,code,stdin,onClose}:Props) {
    /^(if|elif|else if)\b/.test(ranLine)?`Checked the condition; execution continued at line ${line||'the end'}.`:
    /^(for|while)\b/.test(ranLine)?`Checked the loop; execution continued at line ${line||'the end'}.`:
    'No visible values changed.');
+ const canAdvance=!waiting&&(canReplay||frame?.kind==='pause');
+ function moveStep(direction:-1|1){
+  setPlaying(false);
+  if(direction===-1&&index>0)setCursor(frames[index-1].step);
+  if(direction===1&&canAdvance){canReplay?setCursor(frames[index+1].step):next.current();}
+ }
  const newest=frames.at(-1)?.step===cursor;
  const visualized=new Set((frame?.vars||[]).filter(value=>value.children?.length).slice(0,2).map(value=>value.name));
  useEffect(()=>{
@@ -150,15 +156,21 @@ export function StudioDebugger({language,code,stdin,onClose}:Props) {
   },650);
   return ()=>window.clearTimeout(timer);
  },[playing,waiting,frames,index,frame?.kind,canReplay]);
- return <section className="lab-pane lab-debug" aria-label="Debugger">
+ return <section className="lab-pane lab-debug" aria-label="Debugger" onKeyDown={event=>{
+  if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.repeat)return;
+  if((event.target as HTMLElement).closest('input,textarea,select,[contenteditable="true"],.cm-editor'))return;
+  if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+   event.preventDefault();moveStep(event.key==='ArrowLeft'?-1:1);
+  }
+ }}>
   <header className="debug-header"><div><span className="debug-kicker"><Code2 size={15}/>{language==='python'?'main.py':'index.js'}</span><h2 ref={heading} tabIndex={-1}>Follow your code</h2></div>
    <button onClick={onClose}><X size={15}/>Close debugger</button></header>
   <div className="debug-controls"><div className="debug-location" role="status"><span className="debug-step">{frame?'Step '+frame.step:'Preparing'}</span><strong>{location}</strong></div>
-   <div className="debug-buttons"><button aria-label="Previous step" title="Previous step" disabled={index<=0} onClick={()=>{setPlaying(false);setCursor(frames[index-1].step);}}><ChevronLeft size={18}/></button>
+   <div className="debug-buttons"><button aria-label="Previous step" title="Previous step (←)" aria-keyshortcuts="ArrowLeft" disabled={index<=0} onClick={()=>moveStep(-1)}><ChevronLeft size={18}/></button>
     <button className="debug-advance" disabled={waiting||(!canReplay&&frame?.kind!=='pause')} onClick={()=>{
      if(playing){setPlaying(false);return;}setPlaying(true);
     }}><Play size={14} fill="currentColor"/>{playing?'Pause':'Play'}</button>
-    <button disabled={waiting||(!canReplay&&frame?.kind!=='pause')} onClick={()=>{setPlaying(false);canReplay?setCursor(frames[index+1].step):next.current();}}>Next step<ChevronRight size={16}/></button></div>
+    <button aria-label="Next step" title="Next step (→)" aria-keyshortcuts="ArrowRight" disabled={!canAdvance} onClick={()=>moveStep(1)}>Next step<ChevronRight size={18}/></button></div>
   </div>
   <div className="debug-timeline"><label htmlFor="debug-scrub">Recorded steps <strong>{frame?.step||0} / {frames.at(-1)?.step||0}</strong></label>
    <input id="debug-scrub" type="range" min={frames[0]?.step||1} max={frames.at(-1)?.step||1} value={frame?.step||1} disabled={!frames.length} onChange={event=>{setPlaying(false);setCursor(Number(event.target.value));}} aria-label="Replay recorded steps"/>
@@ -169,12 +181,15 @@ export function StudioDebugger({language,code,stdin,onClose}:Props) {
     <CodeEditor language={language} value={code} readOnly label="Debugger source" debugLine={line??null}/>
    </div>
    <div className="debug-right">
+    <div className="debug-active-line" aria-label="Active source line">
+     <span>{line?`${waiting?'Running':'Next to run'} · line ${line}`:location}</span>
+     <code>{nextLine|| (frame?.kind==='done'?'Execution complete':frame?.message||'Waiting for the runtime…')}</code>
+    </div>
+    <VisualState values={frame?.vars||[]} previous={baseline}/>
     <section className="debug-story" aria-label="Step explanation"><h3><CircleHelp size={16}/>What happened</h3>
      {previous?.line?<><div className="debug-story-line"><span>Just ran · line {previous.line}</span><code>{ranLine||'—'}</code></div>
       <p className="debug-change"><ArrowRight size={17}/>{stepNote}</p></>:<p className="debug-intro">{waiting?'Preparing the first step…':'The program is paused before its first line. Select Next step to see what changes.'}</p>}
-     {line&&<div className="debug-next"><span>Up next · line {line}</span><code>{nextLine||'—'}</code></div>}
     </section>
-    <VisualState values={frame?.vars||[]} previous={baseline}/>
     <section className="debug-inspector" aria-label="Variable inspector"><h3><Braces size={16}/>Values in memory <small>Changed values are highlighted</small></h3>
      {frame?.vars?.length||baseline.length?<Values values={frame?.vars||[]} previous={baseline} visualized={visualized}/>:<p className="debug-empty">{waiting?'Waiting for a snapshot…':'No variables in scope.'}</p>}
     </section>

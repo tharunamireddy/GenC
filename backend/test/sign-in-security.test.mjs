@@ -23,6 +23,22 @@ test('owner sees cross-role evidence and revokes sessions with CSRF and role enf
  try{
   const student=await login('student-cse'),admin=await login('super-admin'),owner=await login('coordinator');
   assert.equal((await request('/settings/security',student)).status,403);
+  assert.equal((await request('/settings/security/alerts',student)).status,403);
+  // Let the response-finish audit write settle before inspecting it.
+  let alerts;
+  for(let i=0;i<20;i++){
+   alerts=await request('/settings/security/alerts',owner);
+   if(alerts.data.some(event=>event.actor_id==='student-1'))break;
+   await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.equal(alerts.status,200);
+  assert.ok(alerts.data.some(event=>event.actor_id==='student-1'&&event.data.status===403));
+  assert.ok(alerts.data.every(event=>!JSON.stringify(event).includes(student.cookie)));
+  // Invalid multipart bodies must be rejected by authorization before parsing.
+  const upload=await fetch(base+'/api/classroom/unknown/announcements',{method:'POST',headers:{Origin:'http://localhost:3000','Content-Type':'multipart/form-data'},body:'malformed'});
+  assert.equal(upload.status,401);
+  const studentUpload=await fetch(base+'/api/classroom/unknown/announcements',{method:'POST',headers:{Origin:'http://localhost:3000','Content-Type':'multipart/form-data',Cookie:student.cookie,'x-csrf-token':student.csrf},body:'malformed'});
+  assert.equal(studentUpload.status,403);
   const history=await request('/settings/security',owner);
   assert.equal(history.status,200);
   assert.equal(history.data.find(r=>r.role==='super_admin').suspicious,true);
@@ -35,4 +51,16 @@ test('owner sees cross-role evidence and revokes sessions with CSRF and role enf
   assert.equal((await request('/bootstrap',admin)).status,401);
   assert.equal((await db.query("SELECT count(*)::int AS count FROM audit WHERE action='auth.session_revoked'"))[0].count,1);
  }finally{await app.close();}
+});
+
+test('API monitoring redacts arbitrary paths, deduplicates and bounds event writes',async()=>{
+ const {ApiSecurityMonitor,requestActors}=await import('../dist/api-security-monitor.js');
+ const rows=[],monitor=new ApiSecurityMonitor({query:async(sql,args)=>{rows.push(args);return [];}});
+ const req={path:'/api/reset/secret-token',method:'GET',ip:'127.0.0.1',socket:{remoteAddress:'127.0.0.1'},get:()=>undefined};
+ requestActors.set(req,{id:'verified-student',role:'student'});
+ await monitor.record(req,403);await monitor.record(req,403);await monitor.record(req,200);
+ assert.equal(rows.length,1);assert.equal(rows[0][1],'verified-student');
+ assert.ok(!rows[0][2].includes('secret-token'));
+ for(let i=0;i<100;i++)await monitor.record({...req,ip:'network-'+i},404);
+ assert.equal(rows.length,60);
 });

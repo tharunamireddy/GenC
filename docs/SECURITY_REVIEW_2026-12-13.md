@@ -49,3 +49,15 @@ The backend network budget is deliberately shared-network tolerant at 6,000 requ
 Confirm edge/WAF limits and protect the publicly reachable backend as well as the frontend. Enable privileged-account MFA, review database and storage policies, rotate any exposed provider credentials, and perform a separate dependency/security configuration audit. No volumetric DDoS capacity claim is made.
 
 This increment is local until explicitly deployed. Existing historical sessions have no new login_events entry. IP addresses cannot be recovered retroactively from the earlier session schema.
+
+## Denied API monitoring and upload authorization patch
+
+Denied API responses (401, 403, 404 and 429) now generate `security.api_denied` audit events. Identity is attached only after validating a server-side session; anonymous or invalid-cookie requests remain unattributed. Events include status, HTTP method, route template, connection/resolved IP, separately labelled reported forwarded IP, and a bounded user-agent. Raw URLs, query strings, bodies, passwords, cookies and reset tokens are excluded. Unknown routes are grouped rather than storing attacker-controlled paths.
+
+The owner/super-admin can read the latest 100 events in Settings → Sign-in security. The page polls every 15 seconds while visible. This is an in-app alert feed, not an email or push notification service; it does not notify an owner while the page is closed. The owner exemption for cross-role network matches does not exempt denied API actions from auditing. Existing session revocation remains available in the sign-in table.
+
+To avoid logging becoming a denial-of-service vector, events are sampled once per network/account/method/route/status per minute, capped at 60 writes per minute per process and eight concurrent writes. Limits are in memory and reset on restart. Failures are reported to server logs without delaying or changing the original denied response. Records expire after 30 days. Shared IPs and normal expired sessions can trigger events; these are review evidence, not proof of compromise.
+
+Announcement uploads now pass session, CSRF, role and class-access checks in a Nest guard before the multipart interceptor parses the upload. Controller checks remain as defense in depth. Existing multipart size/part limits still apply.
+
+Deployment: deploy the backend and frontend together. Backend initialization creates the audit lookup index idempotently; no manual data reset is needed. Provider WAF/rate limits, privileged MFA, and tamper-resistant proctoring are not implemented by this patch. Server-trusted grading remains required for official scores.

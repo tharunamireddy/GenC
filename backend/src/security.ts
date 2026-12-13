@@ -1,3 +1,4 @@
+import {requestActors} from './api-security-monitor';
 import { Injectable, Inject, UnauthorizedException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -21,6 +22,7 @@ export class Security {
   if(row?.permissions?.eventExpiresAt&&Date.parse(row.permissions.eventExpiresAt)<=Date.now())throw new UnauthorizedException('Your 12-hour event access has ended.');
   if(!row) throw new UnauthorizedException('Your session has expired. Please sign in again.');
   if(process.env.NODE_ENV==='production' && (row.auth_method==='demo' || (row.role!=='student' && row.auth_method!=='password')))throw new UnauthorizedException('Sign in again to verify your account.');
+  requestActors.set(req,{id:row.id,role:row.session_role});
   if(mutating) {
    const csrf=req.headers['x-csrf-token'];
    if(typeof csrf!=='string' || csrf.length!==row.csrf.length || !timingSafeEqual(Buffer.from(csrf),Buffer.from(row.csrf))) throw new ForbiddenException('Refresh this page before trying again.');

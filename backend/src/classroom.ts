@@ -1,4 +1,4 @@
-import {BadRequestException,Body,ConflictException,Controller,Get,Inject,NotFoundException,Param,Post,Req,Res,UploadedFile,UseInterceptors} from '@nestjs/common';
+import {BadRequestException,Body,ConflictException,Controller,Get,Inject,NotFoundException,Param,Post,Req,Res,UploadedFile,UseInterceptors,UseGuards,Injectable,CanActivate,ExecutionContext} from '@nestjs/common';
 import {FileInterceptor} from '@nestjs/platform-express';
 import type {Request,Response} from 'express';
 import {createHash} from 'node:crypto';
@@ -19,6 +19,18 @@ function parseWalkthrough(value:string|undefined){
  let parsed:unknown;
  try{parsed=JSON.parse(value);}catch{throw new BadRequestException('The walkthrough could not be read.');}
  return walkthroughSchema.parse(parsed);
+}
+
+@Injectable()
+export class AnnouncementUploadGuard implements CanActivate {
+ constructor(@Inject(Security) private security:Security){}
+ async canActivate(context:ExecutionContext){
+  const req=context.switchToHttp().getRequest<Request>();
+  const user=await this.security.session(req,true),batch=String(req.params.batch);
+  if(user.role!=='trainer'&&!(batch==='gnits-java-event-20261201'&&user.role==='coordinator'))this.security.admin(user,'announcements');
+  await this.security.classAccess(user,batch,'notes');
+  return true;
+ }
 }
 
 @Controller('classroom/:batch')
@@ -49,7 +61,7 @@ export class Classroom {
   }
   return {...sanitizeQuestion(question),id};
  }
- @Post('announcements') @UseInterceptors(FileInterceptor('attachment',{limits:{fileSize:5*1024*1024,files:1,fields:4,fieldSize:64*1024,parts:6}}))
+ @Post('announcements') @UseGuards(AnnouncementUploadGuard) @UseInterceptors(FileInterceptor('attachment',{limits:{fileSize:5*1024*1024,files:1,fields:4,fieldSize:64*1024,parts:6}}))
  async announce(@Req() req:Request,@Param('batch') batch:string,@Body() body:unknown,@UploadedFile() file:any){
   const {user,group}=await this.access(req,batch,'notes',true);
   const {requestId,title,body:message,blocks:rawBlocks}=z.object({
