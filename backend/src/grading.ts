@@ -75,6 +75,7 @@ export class Grading implements OnModuleInit,OnModuleDestroy {
    await this.db.query("DELETE FROM documents WHERE kind='announcement' AND (data->>'expiresAt')::timestamptz<=now() AND coalesce(jsonb_array_length(data->'attachments'),0)=0");
    await this.db.query("DELETE FROM documents WHERE kind='browser_ticket' AND (data->>'expiresAt')::bigint<$1",[Date.now()]);
    await this.db.query('DELETE FROM sessions WHERE expires_at<=now()');
+   await this.db.query("DELETE FROM login_events WHERE created_at<now()-interval '30 days'");
    await this.db.query('DELETE FROM password_tokens WHERE expires_at<=now()');
   } catch(e:any){console.error('Background processing failed:',e.message);} finally {this.busy=false;}
  }

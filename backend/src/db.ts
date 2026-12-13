@@ -19,6 +19,16 @@ CREATE TABLE IF NOT EXISTS sessions (
  csrf TEXT NOT NULL, role TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL
 );
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS auth_method TEXT;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS sessions_public_id ON sessions(id);
+CREATE TABLE IF NOT EXISTS login_events (
+ id TEXT PRIMARY KEY, user_id TEXT NOT NULL, role TEXT NOT NULL,
+ session_id TEXT NOT NULL, ip TEXT, peer TEXT, reported_ip TEXT,
+ ip_source TEXT NOT NULL, agent TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS login_events_ip_time ON login_events(ip,created_at);
+CREATE INDEX IF NOT EXISTS login_events_reported_ip_time ON login_events(reported_ip,created_at);
+ALTER TABLE login_events ENABLE ROW LEVEL SECURITY;
 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
 CREATE TABLE IF NOT EXISTS documents (
  id TEXT PRIMARY KEY, kind TEXT NOT NULL, college_id TEXT NOT NULL DEFAULT 'gnits',

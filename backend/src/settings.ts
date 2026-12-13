@@ -14,11 +14,41 @@ export class Settings {
  private async staff(req:Request,write=false){
   const user=await this.security.session(req,write);this.security.admin(user,'settings');return user;
  }
+ private securityOwner(user:any){
+  return user.id===(process.env.SECURITY_OWNER_ID||'trainer-tharun-amireddy') || user.role==='super_admin';
+ }
+ @Get('security') async signIns(@Req() req:Request){
+  const user=await this.staff(req);
+  if(!this.securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
+  const exempt=process.env.SECURITY_OWNER_ID||'trainer-tharun-amireddy';
+  return this.db.query(`
+   SELECT e.id,e.user_id,e.role,e.session_id,e.ip,e.reported_ip,e.ip_source,e.agent,e.created_at,
+    u.name,u.roll,EXISTS(SELECT 1 FROM sessions s WHERE s.id=e.session_id AND s.expires_at>now()) AS active,
+    e.user_id=$1 AS exempt,
+    e.user_id<>$1 AND EXISTS(
+     SELECT 1 FROM login_events other WHERE other.user_id<>e.user_id AND other.user_id<>$1
+     AND other.created_at>=e.created_at-interval '24 hours' AND other.created_at<=e.created_at+interval '24 hours'
+     AND other.role<>e.role AND (other.role IN ('trainer','coordinator','super_admin') OR e.role IN ('trainer','coordinator','super_admin'))
+     AND ((e.ip IS NOT NULL AND e.ip=other.ip) OR (e.reported_ip IS NOT NULL AND e.reported_ip=other.reported_ip))
+    ) AS suspicious
+   FROM login_events e JOIN users u ON u.id=e.user_id
+   ORDER BY e.created_at DESC LIMIT 200`,[exempt]);
+ }
+ @Post('security/revoke') async revokeSignIn(@Req() req:Request,@Body() body:unknown){
+  const user=await this.staff(req,true);
+  if(!this.securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
+  const {sessionId}=z.object({sessionId:z.uuid()}).parse(body);
+  return this.db.transaction(async q=>{
+   const rows=await q('DELETE FROM sessions WHERE id=$1 RETURNING user_id',[sessionId]);
+   await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'auth.session_revoked',$3,$4)",[randomUUID(),user.id,rows[0]?.user_id||null,JSON.stringify({sessionId,revoked:rows.length})]);
+   return {revoked:rows.length};
+  });
+ }
  @Get() async view(@Req() req:Request){
   const user=await this.staff(req),classes=await this.security.classes(user);
   const mail=await this.mail.summary();
   const allowed=await this.db.query("SELECT email FROM users WHERE class_id=ANY($1::text[])",[classes.map(c=>c.id)]);
-  return {classes:classes.map(c=>({id:c.id,name:c.data.name,trainerIds:c.data.trainerIds||[],revision:c.data.staffRevision||0,endDate:c.data.endDate,accessPolicy:c.data.accessPolicy||'inherit',modules:c.data.modules||[],completedAt:c.data.completedAt,accessRevision:c.data.accessRevision||0})),
+  return {securityReviewAvailable:this.securityOwner(user),classes:classes.map(c=>({id:c.id,name:c.data.name,trainerIds:c.data.trainerIds||[],revision:c.data.staffRevision||0,endDate:c.data.endDate,accessPolicy:c.data.accessPolicy||'inherit',modules:c.data.modules||[],completedAt:c.data.completedAt,accessRevision:c.data.accessRevision||0})),
    trainers:await this.db.query("SELECT id,name,email,activated FROM users WHERE role='trainer' AND active ORDER BY name"),
    coordinators:user.role==='super_admin'?await this.db.query("SELECT id,name,permissions FROM users WHERE role='coordinator' ORDER BY name"):[],
    modules,mail:{...mail,queue:user.role==='super_admin'?mail.queue:mail.queue.filter(m=>allowed.some(a=>a.email===m.recipient))}};

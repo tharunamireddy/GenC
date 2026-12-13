@@ -1,5 +1,5 @@
-import {Body,Controller,Inject,Post,Res,UnauthorizedException,ConflictException} from '@nestjs/common';
-import type {Response} from 'express';
+import {Body,Controller,Inject,Post,Res,Req,UnauthorizedException,ConflictException} from '@nestjs/common';
+import type {Response,Request} from 'express';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {Db} from './db';
@@ -26,7 +26,7 @@ export class CampusEvent {
   const token=randomBytes(32).toString('base64url');await this.db.put('event-gate-'+digest(token),'event_gate',{expiresAt:Math.min(EVENT_END,Date.now()+10*60000)},null);
   return {token};
  }
- @Post('join') async join(@Body() body:unknown,@Res({passthrough:true}) res:Response){
+ @Post('join') async join(@Body() body:unknown,@Res({passthrough:true}) res:Response,@Req() req?:Request){
   const input=z.object({token:z.string().min(32).max(100),name:z.string().trim().min(2).max(100),roll:z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9-]{7,23}$/,'Enter your full college roll number (8–24 letters/digits).')}).parse(body);
   const gate=await this.db.doc('event-gate-'+digest(input.token));if(!gate||gate.data.expiresAt<Date.now()||Date.now()>=EVENT_END)throw new UnauthorizedException('Enter the event code again.');
   await this.db.query("INSERT INTO documents(id,kind,college_id,class_id,data) VALUES($1,'class','gnits',$1,$2) ON CONFLICT(id) DO NOTHING",[EVENT_CLASS,JSON.stringify({name:'Java · Campus challenge',course:'Java + DSA',courseId:'java-dsa',language:'java',branch:'Campus event',trainerIds:[],startDate:'2026-12-01',endDate:'2026-12-02',accessPolicy:'retain',schedule:'60-minute Java assessment'})]);
@@ -39,6 +39,6 @@ export class CampusEvent {
    if(!u){const id='event-'+randomUUID();[u]=await q("INSERT INTO users(id,email,roll,name,role,college_id,class_id,password_hash,permissions) VALUES($1,$2,$3,$4,'student','gnits',$5,$6,$7) RETURNING *",[id,id+'@event.invalid',input.roll,input.name,EVENT_CLASS,randomBytes(32).toString('hex'),JSON.stringify({eventExpiresAt:new Date(Date.now()+12*3600000).toISOString()})]);}
    return u;
   });
-  return this.security.createSession(user,res,'event');
+  return this.security.createSession(user,res,'event',req);
  }
 }

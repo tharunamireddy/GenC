@@ -6,6 +6,8 @@ import { ZodError } from 'zod';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { json } from 'express';
+import {createHash} from 'node:crypto';
+import {RequestBudget} from './network-security';
 import { AppModule } from './app';
 
 @Catch()
@@ -26,21 +28,37 @@ export async function createApp(){
  }
  const app=await NestFactory.create(AppModule,{logger:process.env.NODE_ENV==='test'?false:['error','warn','log'],bodyParser:false});
  app.setGlobalPrefix('api');
- app.use(helmet());app.use(json({limit:'256kb'}));app.use(cookieParser());
+ const trusted=(process.env.TRUSTED_PROXY_CIDRS||'').split(',').map(v=>v.trim()).filter(Boolean);
+ if(trusted.length)app.getHttpAdapter().getInstance().set('trust proxy',trusted);
+ app.use(helmet());
+
  const origins=(process.env.FRONTEND_ORIGIN||'http://localhost:3000,http://127.0.0.1:3000').split(',').map(s=>s.trim());
- const limits=new Map<string,{count:number,until:number}>();
+ const limits=new RequestBudget();
  app.use((req:any,res:any,next:any)=>{
   res.setHeader('Cache-Control','no-store');
   if(!['GET','HEAD','OPTIONS'].includes(req.method)){
    const origin=req.headers.origin;
    if(typeof origin!=='string'||!origins.includes(origin))return res.status(403).json({message:'This request origin is not allowed.'});
   }
-  if(req.method==='POST' && !req.path.startsWith('/api/assessments/')){
-   const key=`${req.socket.remoteAddress}:${req.path.startsWith('/api/auth/event/')?'campus-event':req.path.startsWith('/api/auth/')?'auth':req.path}`;
-   const now=Date.now(),entry=limits.get(key);
-   if(!entry||entry.until<now)limits.set(key,{count:1,until:now+60000});
-   else if(++entry.count>(req.path.startsWith('/api/auth/event/')?1200:60))return res.status(429).json({message:'Too many requests. Please wait a moment.'});
-   if(limits.size>5000)for(const [k,v]of limits)if(v.until<now)limits.delete(k);
+  // Bound all requests before body parsing, including unknown and assessment routes.
+  const network=req.ip||req.socket.remoteAddress||'unknown';
+  const auth=req.path.startsWith('/api/auth/');
+  if(!limits.allow(network+':all',6000) || (auth && !limits.allow(network+':auth',1200))){
+   res.setHeader('Retry-After','60');return res.status(429).json({message:'Too many requests. Please wait a moment.'});
+  }
+  next();
+ });
+ app.use(json({limit:'256kb'}));app.use(cookieParser());
+ app.use((req:any,res:any,next:any)=>{
+  if(req.method==='POST' && req.path.startsWith('/api/auth/') && typeof req.body?.email==='string'){
+   const account=createHash('sha256').update(req.body.email.trim().toLowerCase()).digest('hex');
+   if(!limits.allow('account:'+account,20)){
+    res.setHeader('Retry-After','60');return res.status(429).json({message:'Too many sign-in attempts. Please wait a moment.'});
+   }
+  }
+  const credential=req.cookies?.genc_session;
+  if(typeof credential==='string' && !limits.allow('session:'+credential.slice(0,128),240)){
+   res.setHeader('Retry-After','60');return res.status(429).json({message:'Too many requests. Please wait a moment.'});
   }
   next();
  });

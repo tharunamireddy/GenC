@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { compare, hash } from 'bcryptjs';
 import { Db, Query } from './db';
+import {networkIdentity} from './network-security';
 
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 export const demoMode = () => process.env.NODE_ENV !== 'production' && !process.env.RENDER && !process.env.DATABASE_URL && process.env.DEMO_MODE !== 'false';
@@ -30,13 +31,14 @@ export class Security {
   const lifetime=user.permissions?.eventExpiresAt?Math.min(12*3600000,Date.parse(user.permissions.eventExpiresAt)-Date.now()):12*3600000;
   if(lifetime<=0)throw new UnauthorizedException('Your event access has ended.');
   const token=randomBytes(32).toString('base64url'),csrf=randomBytes(24).toString('base64url');
-  const role=user.role;
+  const role=user.role,sessionId=randomUUID(),network=networkIdentity(req);
   await this.db.transaction(async q=>{
    const [account]=await q('SELECT active,role,password_hash FROM users WHERE id=$1 FOR SHARE',[user.id]);
    if(!account?.active || account.role!==role || (method==='password' && account.password_hash!==user.password_hash))throw new UnauthorizedException('Sign in again.');
-   await q('INSERT INTO sessions(token_hash,user_id,csrf,role,expires_at,auth_method) VALUES($1,$2,$3,$4,$5,$6)',[digest(token),user.id,csrf,role,new Date(Date.now()+lifetime),method]);
+   await q('INSERT INTO sessions(token_hash,user_id,csrf,role,expires_at,auth_method,id) VALUES($1,$2,$3,$4,$5,$6,$7)',[digest(token),user.id,csrf,role,new Date(Date.now()+lifetime),method,sessionId]);
+   await q('INSERT INTO login_events(id,user_id,role,session_id,ip,peer,reported_ip,ip_source,agent) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[randomUUID(),user.id,role,sessionId,network.ip,network.peer,network.reportedIp,network.ipSource,network.agent]);
    if(isAdmin(user)){
-    const metadata={method,role,peer:req?.socket.remoteAddress,agent:req?.get('user-agent')?.slice(0,300)};
+    const metadata={method,role,...network};
     await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'auth.staff_login',$2,$3)",[randomUUID(),user.id,JSON.stringify(metadata)]);
     const recipient=process.env.SECURITY_ALERT_EMAIL || user.email;
     if(process.env.NODE_ENV==='production' && recipient && !recipient.endsWith('.example'))

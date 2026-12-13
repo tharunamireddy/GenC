@@ -1,12 +1,13 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {api,post} from '@/lib/api';
+import {SignInSecurity} from './sign-in-security';
 import {Button,ErrorMessage} from './ui';
 type Group={id:string;name:string;trainerIds:string[];revision:number;endDate:string;accessPolicy:string;modules:string[];completedAt?:string;accessRevision:number};
 type Person={id:string;name:string;email:string;activated:boolean};
 type Coordinator={id:string;name:string;permissions:Record<string,unknown>};
 type Sender={id:string;email:string;enabled:boolean;dailyLimit:number;priority:number;revision?:number;connected:boolean;sent:number};
-type Data={classes:Group[];trainers:Person[];coordinators:Coordinator[];modules:string[];mail:{senders:Sender[];queue:{id:string;recipient:string;subject:string;status:string;error?:string}[]}};
+type Data={securityReviewAvailable?:boolean;classes:Group[];trainers:Person[];coordinators:Coordinator[];modules:string[];mail:{senders:Sender[];queue:{id:string;recipient:string;subject:string;status:string;error?:string}[]}};
 export function SettingsPanel(){
  const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[activation,setActivation]=useState('');
  async function load(){setData(await api<Data>('/settings'));}
@@ -19,6 +20,7 @@ export function SettingsPanel(){
  return <section><div className="panel-heading"><h2>Settings</h2><Button disabled={busy} variant="secondary" onClick={()=>{setError('');void load().catch(e=>setError(e.message));}}>Refresh settings</Button></div>
  {error&&<ErrorMessage message={error}/>}<p role="status">{message}</p>{activation&&<p><a href={activation} target="_blank" rel="noreferrer">Open local trainer activation</a></p>}
  {data&&<fieldset disabled={busy} className="coding-settings">
+ {data.securityReviewAvailable&&<SignInSecurity/>}
  <section className="panel"><h3>Create trainer account</h3><form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const fields=new FormData(form);if(!fields.get('initialPassword'))fields.delete('initialPassword');void save('trainers',Object.fromEntries(fields));(form.elements.namedItem('initialPassword') as HTMLInputElement).value='';}}>
  <label>Name<input required name="name" maxLength={100}/></label><label>Email<input required name="email" type="email"/></label><label>Initial password (optional)<input type="password" autoComplete="new-password" name="initialPassword" minLength={12} maxLength={72}/></label><label>College from batch<select required name="batch">{data.classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><Button type="submit" disabled={!data.classes.length}>Create trainer</Button></form>
  <p>Choose batch access below after creating the account. Leave the initial password empty to send an activation link.</p>
