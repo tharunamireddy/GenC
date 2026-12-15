@@ -7,7 +7,14 @@ const config: NextConfig = {
   outputFileTracingRoot: path.resolve(__dirname, '..'),
   images: { unoptimized: true },
   async headers() {
-    return [{
+    const noIndex = [{key:'X-Robots-Tag',value:'noindex, nofollow'}];
+    return [
+      {source:'/api/:path*',headers:noIndex},
+      {source:'/debug-preview/:path*',headers:noIndex},
+      {source:'/studio/:path*',headers:noIndex},
+      {source:'/samples/:path*',headers:noIndex},
+      {source:'/',has:[{type:'query',key:'reset'}],headers:noIndex},
+      {
       source: '/studio/java/:path*',
       headers: [
         { key: 'Access-Control-Allow-Origin', value: '*' },

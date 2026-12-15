@@ -37,9 +37,9 @@ export default function Home(){
  }
  return <MotionConfig reducedMotion="user">
    <InteractionEffects/>
-   {loading ? <LoadingScreen/> : error ? (
-     <div className="service-error"><Brand/><h1>Let’s get you connected.</h1><p>{error}</p><Button onClick={check}>Try again</Button></div>
+   {login && loading ? <LoadingScreen/> : login && error ? (
+     <div className="service-error"><Brand/><h1>Let’s get you connected.</h1><p>{error}</p><Button onClick={check}>Try again</Button><Button variant="secondary" onClick={()=>{setLogin(false);setReset('');history.replaceState({},'',location.pathname);}}>Back to home</Button></div>
    ) : user ? <Portal user={user} initialData={initialData} onLogout={signedOut}/> : <Landing returning={returning} onLogin={()=>setLogin(true)}/>}
-   {(!user||!!reset)&&<AnimatePresence>{login&&!loading&&<Login demo={demo} resetToken={reset} onClose={()=>{setLogin(false);setReset('');history.replaceState({},'',location.pathname);}} onLogin={signedIn}/>}</AnimatePresence>}
+   {(!user||!!reset)&&<AnimatePresence>{login&&!loading&&!error&&<Login demo={demo} resetToken={reset} onClose={()=>{setLogin(false);setReset('');history.replaceState({},'',location.pathname);}} onLogin={signedIn}/>}</AnimatePresence>}
  </MotionConfig>;
 }
