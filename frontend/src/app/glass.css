@@ -326,3 +326,14 @@ html[data-theme=light] .portal .sidebar nav button.active { background: transpar
  outline-offset:2px;
  border-color:var(--blue);
 }
+
+.directory-heading { flex-wrap:wrap; }
+.directory-heading h2 span { font-size:.8rem; letter-spacing:normal; color:var(--muted); margin-left:.35rem; }
+.directory-controls { display:flex; flex-wrap:wrap; gap:.65rem; width:min(100%,36rem); }
+.directory-controls select.studio-field { flex:1.3 1 15rem; min-width:0; width:0; font-size:.85rem; text-overflow:ellipsis; }
+.directory-controls .search-field { flex:1 1 14rem; min-width:0; max-width:none; margin:0; }
+.directory-controls .search-field input { width:100%; min-width:0; }
+.directory-controls .search-field svg { flex-shrink:0; }
+@media(max-width:600px) {
+ .directory-controls select.studio-field,.directory-controls .search-field input { font-size:1rem; }
+}

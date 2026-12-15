@@ -21,3 +21,14 @@ test('Python diagnostics retain the student source location and error',async()=>
  const result=studentDiagnostic('PythonError: Traceback (most recent call last):\n  File "/lib/python312.zip/_pyodide/_base.py", line 597\n    await CodeRunner()\n  File "<exec>", line 1\n    print("Hello"\nSyntaxError: missing closing bracket');
  assert(!result.includes('_pyodide'));assert(result.includes('File "<exec>", line 1'));assert(result.includes('SyntaxError'));
 });
+
+test('directory filters by assigned class independently of branch and combines with search',async()=>{
+ const {filterStudents}=await moduleFor('student-directory.ts');
+ const rows=[{class_id:'a',branch:'CS',name:'Anu',roll:'RA01'},{class_id:'b',branch:'CS',name:'Anu',roll:'RA02'},{class_id:'a',branch:'CC',name:'Riya',roll:'RA03'}];
+ assert.deepEqual(filterStudents(rows,'',''),rows);
+ assert.deepEqual(filterStudents(rows,'a',''),[rows[0],rows[2]]);
+ assert.deepEqual(filterStudents(rows,'b',' ANU '),[rows[1]]);
+ assert.deepEqual(filterStudents(rows,'a','ra03'),[rows[2]]);
+ assert.deepEqual(filterStudents(rows,'b','ra03'),[]);
+ assert.deepEqual(filterStudents(rows,'empty',''),[]);
+});
