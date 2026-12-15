@@ -7,8 +7,8 @@ import { Db } from './db';
 const names = ['Ananya Rao','Saanvi Reddy','Ishita Sharma','Meghana Reddy','Nitya Rao','Vaishnavi K','Aadhya Verma','Harini P','Siri Chandana','Keerthana R','Shravya M','Pranavi Rao','Tanvi K','Sahithi Reddy','Deepthi S','Navya Rani','Akshara P','Rishika M','Lasya K','Veda Rao','Aaradhya Reddy','Diya Sharma','Bhavana P','Sanjana Rao','Aishwarya K','Sowmya R','Kavya Reddy','Poojitha S','Likitha Rao','Hamsika M','Gayathri P','Mounika K','Ramya R','Tejaswini S','Chandana M','Sindhuja K','Anusha R','Sravani P','Divya Rao','Prathyusha M','Avantika Rao','Shreya Reddy','Dhriti S','Manasa K','Yamini Rao','Sushmitha P','Eesha R','Varshini M','Nandini K','Pavani Reddy','Suhasini Rao','Spandana P','Madhuri K','Pallavi S','Sreeja Rao','Ashritha R','Charitha M','Sahasra K','Rithika P','Amulya Rao'];
 const mappings = [
   { id:'cse-a', branch:'CSE', courseId:'java-dsa', course:'Java + DSA', language:'java', trainer:'trainer-1', name:'CSE · Batch A', email:'tharun1622679@gmail.com' },
-  { id:'it-a', branch:'IT', courseId:'mern', course:'MERN Full Stack', language:'javascript', trainer:'trainer-2', name:'IT · Batch A', email:'reddyreddy43051@gmail.com' },
-  { id:'ece-a', branch:'ECE', courseId:'python-dsa', course:'Python + DSA', language:'python', trainer:'trainer-3', name:'ECE · Batch A', email:'reddyreddy43053@gmail.com' },
+  { id:'it-a', branch:'IT', courseId:'mern', course:'MERN Full Stack', language:'javascript', trainer:null, name:'IT · Batch A', email:'reddyreddy43051@gmail.com' },
+  { id:'ece-a', branch:'ECE', courseId:'python-dsa', course:'Python + DSA', language:'python', trainer:null, name:'ECE · Batch A', email:'reddyreddy43053@gmail.com' },
 ];
 const sumDetails = {
  prompt:'Given two signed integers a and b, compute their arithmetic sum. Read the values from standard input and write a single integer to standard output.',
@@ -48,12 +48,12 @@ export class Seed implements OnModuleInit {
   const password = await hash(randomBytes(32).toString('hex'), 12);
   await this.db.put('gnits','college',{name:'G. Narayanamma Institute of Technology & Science',shortName:'GNITS',code:'GNITS',location:'Shaikpet, Hyderabad',type:'For Women',demo:true,accessPolicy:'revoke',modules:['practice','assessments','code','notes','profile'],endDate:'2026-12-19'});
   for(const c of catalogue) await this.db.put(c.id,'course',c);
-  const staff = [ ['trainer-1','Priya Menon','trainer.java@genc.example','trainer'], ['trainer-2','Sneha Rao','trainer.mern@genc.example','trainer'], ['trainer-3','Divya Reddy','trainer.python@genc.example','trainer'], ['coordinator','Training Coordinator','coordinator@genc.example','coordinator'], ['super-admin','GenC Administrator','admin@genc.example','super_admin'] ];
+  const staff = [ ['trainer-1','Priya Menon','trainer.java@genc.example','trainer'], ['coordinator','Training Coordinator','coordinator@genc.example','coordinator'], ['super-admin','GenC Administrator','admin@genc.example','super_admin'] ];
   for(const [id,name,email,role] of staff) await this.db.query('INSERT INTO users(id,name,email,roll,role,college_id,password_hash) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,name,email,id.toUpperCase(),role,'gnits',password]);
   const today = new Date();
   for (let b=0;b<mappings.length;b++) {
    const m=mappings[b];
-   await this.db.put(m.id,'class',{...m,trainerIds:[m.trainer],startDate:'2026-11-19',endDate:'2026-12-19',accessPolicy:'inherit',modules:['practice','assessments','code','notes','profile'],schedule:'Mon–Sat · 9:30 AM – 12:30 PM',room:`Lab ${b+1}`,year:'III Year'},m.id);
+   await this.db.put(m.id,'class',{...m,trainerIds:m.trainer?[m.trainer]:[],startDate:'2026-11-19',endDate:'2026-12-19',accessPolicy:'inherit',modules:['practice','assessments','code','notes','profile'],schedule:'Mon–Sat · 9:30 AM – 12:30 PM',room:`Lab ${b+1}`,year:'III Year'},m.id);
    for(let i=0;i<20;i++) {
     const id=`student-${b*20+i+1}`, name=names[b*20+i], roll=`DEMO-${m.branch}-${String(i+1).padStart(3,'0')}`;
     await this.db.query('INSERT INTO users(id,name,email,roll,role,college_id,class_id,password_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,name,i===0?m.email:`${roll.toLowerCase()}@students.example`,roll,'student','gnits',m.id,password]);

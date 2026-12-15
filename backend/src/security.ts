@@ -1,4 +1,5 @@
-import {requestActors} from './api-security-monitor';
+import {requiredMfa,staffKey,mfaMethod,verifyStaff} from './mfa';
+import {requestActors,loginTargets} from './api-security-monitor';
 import { Injectable, Inject, UnauthorizedException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -15,21 +16,36 @@ export const canManage = (u:any, action:string) => (u.baseRole||u.role)==='super
 @Injectable()
 export class Security {
  constructor(@Inject(Db) private db:Db) {}
+ private verified=new WeakMap<Request,any>();
  async session(req:Request, mutating=false) {
   const token=req.cookies?.genc_session;
   if(typeof token!=='string') throw new UnauthorizedException('Please sign in to continue.');
-  const row=(await this.db.query(`SELECT u.*,s.csrf,s.role AS session_role,s.auth_method FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=TRUE`,[digest(token)]))[0];
+  const row=this.verified.get(req)??(await this.db.query(`SELECT u.*,s.id AS session_ref,s.csrf,s.role AS session_role,s.auth_method FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=TRUE`,[digest(token)]))[0];
   if(row?.permissions?.eventExpiresAt&&Date.parse(row.permissions.eventExpiresAt)<=Date.now())throw new UnauthorizedException('Your 12-hour event access has ended.');
   if(!row) throw new UnauthorizedException('Your session has expired. Please sign in again.');
-  if(process.env.NODE_ENV==='production' && (row.auth_method==='demo' || (row.role!=='student' && row.auth_method!=='password')))throw new UnauthorizedException('Sign in again to verify your account.');
-  requestActors.set(req,{id:row.id,role:row.session_role});
+  const production=process.env.NODE_ENV==='production';
+  if(production && row.auth_method==='demo')throw new UnauthorizedException('Sign in again to verify your account.');
+  if(row.role!=='student' && (production || requiredMfa(row.role))){
+   const expected=requiredMfa(row.role)?mfaMethod(staffKey(row.id)):'password';
+   if(row.auth_method!==expected)throw new UnauthorizedException('Sign in again to verify your account.');
+  }
+  if(row.role!==row.session_role)throw new UnauthorizedException('Your permissions changed. Sign in again.');
+  this.verified.set(req,row);
+  requestActors.set(req,{id:row.id,role:row.role,sessionRef:row.session_ref});
   if(mutating) {
    const csrf=req.headers['x-csrf-token'];
-   if(typeof csrf!=='string' || csrf.length!==row.csrf.length || !timingSafeEqual(Buffer.from(csrf),Buffer.from(row.csrf))) throw new ForbiddenException('Refresh this page before trying again.');
+   if(typeof csrf!=='string' || Buffer.byteLength(csrf)!==Buffer.byteLength(row.csrf) || !timingSafeEqual(Buffer.from(csrf),Buffer.from(row.csrf))) throw new ForbiddenException('Refresh this page before trying again.');
   }
   return {...row,baseRole:row.role,role:row.session_role};
  }
- async createSession(user:any,res:Response,method:'password'|'demo'|'event',req?:Request) {
+ async createSession(user:any,res:Response,method:'password'|'demo'|'event',req?:Request,otp?:string) {
+  if(process.env.NODE_ENV==='production'&&(method==='demo'||(user.role!=='student'&&method!=='password')))
+   throw new UnauthorizedException('Sign in again to verify your account.');
+  let authMethod:string=method;
+  if(requiredMfa(user.role)){
+   if(method!=='password'||!otp||!/^[0-9]{6}$/.test(otp))throw new UnauthorizedException('Authenticator verification is required.');
+   authMethod=await verifyStaff(this.db,user.id,otp);
+  }
   const lifetime=user.permissions?.eventExpiresAt?Math.min(12*3600000,Date.parse(user.permissions.eventExpiresAt)-Date.now()):12*3600000;
   if(lifetime<=0)throw new UnauthorizedException('Your event access has ended.');
   const token=randomBytes(32).toString('base64url'),csrf=randomBytes(24).toString('base64url');
@@ -37,22 +53,26 @@ export class Security {
   await this.db.transaction(async q=>{
    const [account]=await q('SELECT active,role,password_hash FROM users WHERE id=$1 FOR SHARE',[user.id]);
    if(!account?.active || account.role!==role || (method==='password' && account.password_hash!==user.password_hash))throw new UnauthorizedException('Sign in again.');
-   await q('INSERT INTO sessions(token_hash,user_id,csrf,role,expires_at,auth_method,id) VALUES($1,$2,$3,$4,$5,$6,$7)',[digest(token),user.id,csrf,role,new Date(Date.now()+lifetime),method,sessionId]);
+   await q('INSERT INTO sessions(token_hash,user_id,csrf,role,expires_at,auth_method,id) VALUES($1,$2,$3,$4,$5,$6,$7)',[digest(token),user.id,csrf,role,new Date(Date.now()+lifetime),authMethod,sessionId]);
    await q('INSERT INTO login_events(id,user_id,role,session_id,ip,peer,reported_ip,ip_source,agent) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[randomUUID(),user.id,role,sessionId,network.ip,network.peer,network.reportedIp,network.ipSource,network.agent]);
+   if(user.role!=='student'&&!isAdmin(user))await q("INSERT INTO audit(id,actor_id,action,target_id) VALUES($1,$2,'auth.staff_login',$2)",[randomUUID(),user.id]);
    if(isAdmin(user)){
-    const metadata={method,role,...network};
+    const metadata={method,mfa:authMethod.startsWith('totp:'),role,...network};
     await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'auth.staff_login',$2,$3)",[randomUUID(),user.id,JSON.stringify(metadata)]);
     const recipient=process.env.SECURITY_ALERT_EMAIL || user.email;
     if(process.env.NODE_ENV==='production' && recipient && !recipient.endsWith('.example'))
      await q('INSERT INTO mail_queue(id,recipient,subject,body) VALUES($1,$2,$3,$4)',[randomUUID(),recipient,'GenC staff sign-in',`A ${role} session started for ${user.email} at ${new Date().toISOString()}. If unexpected, reset the password and review the sign-in audit.`]);
    }
   });
+  if(req)requestActors.set(req,{id:user.id,role,sessionRef:sessionId});
   res.cookie('genc_session',token,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',maxAge:lifetime,path:'/'});
   return {user:publicUser({...user,baseRole:user.role,role}),csrf};
  }
- async login(email:string,password:string,res:Response,req?:Request) {
+ async login(email:string,password:string,res:Response,req?:Request,otp?:string) {
   const u=(await this.db.query('SELECT * FROM users WHERE lower(email)=$1 OR lower(roll)=$1',[email.toLowerCase().trim()]))[0];
+  if(req&&u?.active)loginTargets.set(req,u.id);
   if(!u || !u.active || !(await compare(password,u.password_hash))) throw new UnauthorizedException('The email/roll number or password is incorrect.');
+
   if(!u.activated){
    const token=randomBytes(32).toString('base64url');
    await this.db.transaction(async q=>{
@@ -62,7 +82,11 @@ export class Security {
    });
    return {resetToken:token,message:'Choose your own password to finish activating your account.'};
   }
-  return this.createSession(u,res,'password',req);
+  if(requiredMfa(u.role)&&!otp){
+   staffKey(u.id);
+   return {mfaRequired:true};
+  }
+  return this.createSession(u,res,'password',req,otp);
  }
  async classes(user:any) {
   const classes=await this.db.docs('class');
@@ -137,22 +161,27 @@ export class Security {
   if(!accepted)throw new BadRequestException('Invalid or expired code. Request another email if needed.');
   return {resetToken:token,message:'Code verified. Choose your new password.'};
  }
- async resetPassword(token:string,password:string) {
+ async resetPassword(token:string,password:string,req?:Request) {
   if(password.length<12 || password.length>128) throw new BadRequestException('Choose a password between 12 and 128 characters.');
+  const [valid]=await this.db.query('SELECT user_id FROM password_tokens WHERE token_hash=$1 AND expires_at>now()',[digest(token)]);
+  if(!valid)throw new BadRequestException('This link is invalid or expired. Request another one.');
   const passwordHash=await hash(password,12);
-  await this.db.transaction(async q=>{
+  const actor=await this.db.transaction(async q=>{
    const [owner]=await q('SELECT user_id FROM password_tokens WHERE token_hash=$1',[digest(token)]);
-   const [account]=owner?await q('SELECT activated,password_hash FROM users WHERE id=$1 AND active FOR UPDATE',[owner.user_id]):[];
+   const [account]=owner?await q('SELECT activated,password_hash,role,permissions FROM users WHERE id=$1 AND active FOR UPDATE',[owner.user_id]):[];
    if(!account)throw new BadRequestException('This link is invalid or expired. Request another one.');
    if(!account.activated&&account.password_hash!=='!'&&await compare(password,account.password_hash))throw new BadRequestException('Choose a password different from the initial password.');
    const [row]=await q('DELETE FROM password_tokens WHERE token_hash=$1 AND expires_at>now() RETURNING user_id',[digest(token)]);
-   if(row?.permissions?.eventExpiresAt&&Date.parse(row.permissions.eventExpiresAt)<=Date.now())throw new UnauthorizedException('Your 12-hour event access has ended.');
+   if(account.permissions?.eventExpiresAt&&Date.parse(account.permissions.eventExpiresAt)<=Date.now())throw new UnauthorizedException('Your 12-hour event access has ended.');
   if(!row) throw new BadRequestException('This link is invalid or expired. Request another one.');
    await q('DELETE FROM password_tokens WHERE user_id=$1',[row.user_id]);
    await q('UPDATE users SET password_hash=$1,activated=TRUE WHERE id=$2',[passwordHash,row.user_id]);
    await q("DELETE FROM mail_queue WHERE status='queued' AND subject IN ('Activate your GenC account','Set your GenC password') AND recipient=(SELECT email FROM users WHERE id=$1)",[row.user_id]);
    await q('DELETE FROM sessions WHERE user_id=$1',[row.user_id]);
+   await q("INSERT INTO audit(id,actor_id,action,target_id) VALUES($1,$2,'auth.password_reset',$2)",[randomUUID(),row.user_id]);
+   return {id:row.user_id,role:account.role};
   });
+  if(req)requestActors.set(req,actor);
   return {message:'Password updated. You can now sign in.'};
  }
 }

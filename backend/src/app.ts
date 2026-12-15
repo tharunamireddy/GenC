@@ -1,3 +1,4 @@
+import {ActivityLog,clientActions} from './activity';
 import {CampusEvent,EVENT_CLASS,EVENT_EXAM} from './campus-event';
 import {BrowserGrading} from './browser-grading';
 import {PracticeLibrary,libraryQuestions} from './practice-library';
@@ -39,7 +40,7 @@ export class AppController {
   try {const u=await this.security.session(req);return {user:publicUser(u),csrf:u.csrf,demoEnabled:demoMode()};}
   catch(e){if(e instanceof UnauthorizedException)return {user:null,csrf:null,demoEnabled:demoMode()};throw e;}
  }
- @Post('auth/login') async login(@Req() req:Request,@Body() body:any,@Res({passthrough:true}) res:Response){const b=z.object({email:z.string().min(1).max(254),password:z.string().min(1).max(128)}).parse(body);return this.security.login(b.email,b.password,res,req);}
+ @Post('auth/login') async login(@Req() req:Request,@Body() body:any,@Res({passthrough:true}) res:Response){const b=z.object({email:z.string().min(1).max(254),password:z.string().min(1).max(128),otp:z.string().regex(/^[0-9]{6}$/).optional()}).parse(body);return this.security.login(b.email,b.password,res,req,b.otp);}
  @Post('auth/demo') async demo(@Req() req:Request,@Body() body:any,@Res({passthrough:true}) res:Response){
   if(!demoMode())throw new NotFoundException();
   const b=z.object({account:z.enum(['student-cse','student-it','student-ece','trainer','coordinator','super-admin'])}).parse(body);
@@ -58,7 +59,13 @@ export class AppController {
   const b=z.object({challenge:z.uuid(),code:z.string().regex(/^\d{8}$/)}).parse(body);
   return this.security.verifyCode(b.challenge,b.code);
  }
- @Post('auth/password/reset') async reset(@Body() body:any){const b=z.object({token:z.string().min(20).max(200),password:z.string().min(12).max(128)}).parse(body);return this.security.resetPassword(b.token,b.password);}
+ @Post('auth/password/reset') async reset(@Body() body:any,@Req() req:Request){const b=z.object({token:z.string().min(20).max(200),password:z.string().min(12).max(128)}).parse(body);return this.security.resetPassword(b.token,b.password,req);}
+ @Post('activity') async clientEvent(@Req() req:Request,@Body() body:unknown){
+  await this.security.session(req,true);
+  const {action}=z.object({action:z.enum(['Overview','Practice','Assessments','Calendar','Code studio','Announcements','Leaderboard','Jobs','Profile','Classes','Readiness','Assignments','Onboarding','Attendance','Certificates','Settings','studio.run','studio.finished','studio.error','studio.debug','studio.preview','studio.save','studio.open','studio.delete'])}).strict().parse(body);
+  clientActions.set(req,action);
+  return {ok:true};
+ }
  @Get('classes/:id') async classDetails(@Req() req:Request,@Param('id') id:string){
   const u=await this.security.session(req);const c=await this.security.classAccess(u,id,'profile');
   const students=await this.db.query("SELECT id,name,roll,email,active,class_id FROM users WHERE class_id=$1 AND role='student' ORDER BY roll",[id]);
@@ -112,14 +119,14 @@ export class AppController {
    [ids]
   );
   const progress=u.role==='student'?scoped('progress').filter(p=>p.owner_id===u.id):scoped('progress');
-  const allStudents=await this.db.query("SELECT id,name,role,roll,college_id,class_id,active FROM users WHERE role='student' ORDER BY roll");
+  const allStudents=await this.db.query("SELECT id,name,role,roll,college_id,class_id,active,permissions->>'academicBranch' AS academic_branch FROM users WHERE role='student' ORDER BY roll");
   const students=allStudents.filter(s=>ids.includes(s.class_id));
   const classInfo=new Map((await this.db.docs('class')).map(c=>[c.id,c.data]));
   const collegeCode=new Map(allDocs.filter(c=>c.kind==='college').map(c=>[c.id,c.data.code]));
   const allProgress=allDocs.filter(d=>d.kind==='progress');
   let board=allStudents.map(s=>{
    const p=allProgress.find(p=>p.owner_id===s.id)?.data||{};const c=allDocs.find(d=>d.id===s.class_id)?.data||classes.find(c=>c.id===s.class_id)?.data;
-   return {id:s.id,name:s.name,classId:s.class_id,branch:classInfo.get(s.class_id)?.branch||'',college:collegeCode.get(s.college_id)||'',practiceScore:p.practiceScore||0,assessmentScore:p.assessmentScore||0,streak:p.streak||0,completed:p.completed?.length||0,score:Math.round(Math.min(100,(p.practiceScore||0)/10)*0.55+(p.assessmentScore||0)*0.35+Math.min(100,(p.streak||0)/30*100)*0.1)};
+   return {id:s.id,name:s.name,classId:s.class_id,branch:s.academic_branch||classInfo.get(s.class_id)?.branch||'',college:collegeCode.get(s.college_id)||'',practiceScore:p.practiceScore||0,assessmentScore:p.assessmentScore||0,streak:p.streak||0,completed:p.completed?.length||0,score:Math.round(Math.min(100,(p.practiceScore||0)/10)*0.55+(p.assessmentScore||0)*0.35+Math.min(100,(p.streak||0)/30*100)*0.1)};
   }).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)).map((s,i)=>({...s,rank:i+1}));
   if(u.class_id===EVENT_CLASS){
    const rows=await this.db.query("SELECT u.id,u.name,u.roll,a.results,a.started_at,a.submitted_at,a.grading_status FROM users u JOIN attempts a ON a.user_id=u.id WHERE a.assessment_id=$1",[EVENT_EXAM]);
@@ -133,7 +140,7 @@ export class AppController {
    [ids]
   );
   const submittedByExam=new Map(submissionCounts.map(row=>[row.assessment_id,row.count]));
-  const roster=students.map(s=>{const p=progress.find(p=>p.owner_id===s.id)?.data||{};const entries=attendance.filter(a=>a.class_id===s.class_id).map(a=>a.data.entries[s.id]).filter(Boolean);return {...s,branch:classInfo.get(s.class_id)?.branch||'',progress:p.completed?.length||0,score:p.assessmentScore||0,attendance:entries.length?Math.round(entries.filter(e=>e==='present'||e==='late').length/entries.length*100):0};});
+  const roster=students.map(s=>{const p=progress.find(p=>p.owner_id===s.id)?.data||{};const entries=attendance.filter(a=>a.class_id===s.class_id).map(a=>a.data.entries[s.id]).filter(Boolean);return {...s,branch:s.academic_branch||classInfo.get(s.class_id)?.branch||'',progress:p.completed?.length||0,score:p.assessmentScore||0,attendance:entries.length?Math.round(entries.filter(e=>e==='present'||e==='late').length/entries.length*100):0};});
   const settings=(await this.db.doc('settings'))?.data;
   const result = {
    profile:u.role==='student'&&access?.modules.includes('profile')?(await this.db.doc('profile-'+u.id))?.data||{}:null,
@@ -173,5 +180,5 @@ export class AppController {
  }
 }
 
-@Module({controllers:[CampusEvent,AppController,AssessmentAttempts,AssessmentSchedules,PracticeLibrary,Practice,Attendance,Onboarding,Authoring,Classroom,Certificates,Readiness,Calendar,Corrections,Settings],providers:[AnnouncementUploadGuard,BrowserGrading,Db,Seed,QuestionPool,Security,Execution,Grading,Files,Mail]})
+@Module({controllers:[CampusEvent,AppController,AssessmentAttempts,AssessmentSchedules,PracticeLibrary,Practice,Attendance,Onboarding,Authoring,Classroom,Certificates,Readiness,Calendar,Corrections,Settings],providers:[{provide:ActivityLog,useFactory:(db:Db)=>new ActivityLog(db),inject:[Db]},AnnouncementUploadGuard,BrowserGrading,Db,Seed,QuestionPool,Security,Execution,Grading,Files,Mail]})
 export class AppModule {}

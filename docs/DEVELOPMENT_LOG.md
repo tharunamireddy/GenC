@@ -546,3 +546,8 @@ Update this file after each completed development increment. Record the feature,
 - Redesigned the debugger around the source line, a single step explanation, visual collection cells, memory values, console output, and a recorded-step timeline. Array index variables such as `i`, `left`, and `right` point to their current cell; changed cells and values are highlighted.
 - Added Play/Pause, Previous, Next, and replay scrubbing. The explanation distinguishes the line that just ran from the line about to run, avoiding a misleading execution label.
 - Verified Python stepping and playback in a local browser using a two-sum trace. Checked the changing array pointer, variable values, source highlight, and timeline. Frontend production build and TypeScript passed. The temporary preview route and temporary demo shortcut were removed after review.
+
+## 2026-12-12 — Additional SRMIST branch roster
+- Prepared one self-contained Supabase SQL import for 55 additional SRMIST Ramapuram students: 36 BDA, 18 CC, and 1 CS. BDA and CC receive separate Python DSA batches and copies of the existing ten-day syllabus; the CS student joins the existing CS Batch B.
+- Full roll numbers are login IDs and initial passwords, with only bcrypt hashes stored. Placeholder `.invalid` emails remain until student emails are provided. The roster and generated account SQL are kept outside Git.
+- Checked roll format against branch, unique rolls, exact names, class assignments, password verification, and a repeat import in disposable PGlite alongside the earlier 60-student CS roster. No hosted database was changed.

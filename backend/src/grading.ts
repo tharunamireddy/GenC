@@ -10,6 +10,7 @@ export const sanitizeAssessment=(a:any)=>({...a.data,id:a.id,classId:a.class_id,
 export class Grading implements OnModuleInit,OnModuleDestroy {
  private timer?:NodeJS.Timeout;
  private busy=false;
+ private nextPrune=0;
  constructor(@Inject(Db) private db:Db,@Inject(Execution) private execution:Execution,@Inject(BrowserGrading) private browser:BrowserGrading){}
  onModuleInit(){this.timer=setInterval(()=>void this.tick(),5000);this.timer.unref();}
  onModuleDestroy(){if(this.timer) clearInterval(this.timer);}
@@ -75,9 +76,17 @@ export class Grading implements OnModuleInit,OnModuleDestroy {
    await this.db.query("DELETE FROM documents WHERE kind='announcement' AND (data->>'expiresAt')::timestamptz<=now() AND coalesce(jsonb_array_length(data->'attachments'),0)=0");
    await this.db.query("DELETE FROM documents WHERE kind='browser_ticket' AND (data->>'expiresAt')::bigint<$1",[Date.now()]);
    await this.db.query('DELETE FROM sessions WHERE expires_at<=now()');
-   await this.db.query("DELETE FROM audit WHERE action='security.api_denied' AND created_at<now()-interval '30 days'");
+   await this.db.query("DELETE FROM audit WHERE action IN ('security.api_denied','security.anomaly') AND created_at<now()-interval '30 days'");
+   if(Date.now()>=this.nextPrune){
+    this.nextPrune=Date.now()+300000;
+    if(process.env.GENC_ARCHIVE_URL){
+     const expired=await this.db.query("WITH expired AS (DELETE FROM genc_export_queue WHERE queued_at<now()-interval '7 days' OR seq <= (SELECT max(seq)-200000 FROM genc_export_queue) RETURNING 1) SELECT count(*) AS n FROM expired");
+     if(Number(expired[0].n))console.error('archive_queue_expired',expired[0].n);
+    }
+    await this.db.query("DELETE FROM activity_events WHERE created_at<now()-interval '7 days' OR seq <= (SELECT max(seq)-200000 FROM activity_events)");
+   }
    await this.db.query("DELETE FROM login_events WHERE created_at<now()-interval '30 days'");
    await this.db.query('DELETE FROM password_tokens WHERE expires_at<=now()');
-  } catch(e:any){console.error('Background processing failed:',e.message);} finally {this.busy=false;}
+  } catch(e:any){console.error('Background processing failed');} finally {this.busy=false;}
  }
 }

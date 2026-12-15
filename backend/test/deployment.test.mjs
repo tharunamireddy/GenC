@@ -76,6 +76,8 @@ test('production rejects demo login and unverified staff sessions even with DEMO
   const security=new Security({query:async()=>[staff]});
   const req={cookies:{genc_session:'test'}};
   await assert.rejects(()=>security.session(req),/Sign in again/);
+  staff.auth_method='event';
+  await assert.rejects(()=>security.session(req),/Sign in again/);
   staff.auth_method='password';
   assert.equal((await security.session(req)).id,'one');
  }finally{process.env.NODE_ENV='test';process.env.DEMO_MODE='false';}

@@ -1,4 +1,5 @@
 'use client';
+import {recordActivity} from '@/lib/api';
 import {pressOrigin,type RippleOrigin} from '@/lib/glass-transition';
 import {MobileWorkspaceNav} from './mobile-workspace-nav';
 import {PracticePath} from './practice-path';
@@ -48,8 +49,10 @@ export default function Portal({user,onLogout,initialData}:{user:User,onLogout:(
  const sectionModule:Record<string,string>={'Practice':'practice','Assessments':'assessments','Code studio':'code','Announcements':'notes','Profile':'profile','Calendar':'calendar','Leaderboard':'leaderboard'};
  const canOpen=(label:string)=>!student||!data?.access?.ended||data.access.modules.includes(sectionModule[label]);
  const nav=student?[[LayoutDashboard,'Overview'],[BookOpen,'Practice'],[ClipboardCheck,'Assessments'],[CalendarDays,'Calendar'],[Code2,'Code studio'],[Bell,'Announcements'],[Medal,'Leaderboard'],[BriefcaseBusiness,'Jobs'],[GraduationCap,'Profile']]:[[LayoutDashboard,'Overview'],...(user.role==='trainer'?[[Code2,'Code studio']]:[]),[Users,'Classes'],...((user.role==='trainer'||user.role==='super_admin'||(user.role==='coordinator'&&user.permissions?.readiness!==false))?[[Medal,'Readiness']]:[]),...((user.role==='trainer'||manageCoding)?[[BookOpen,'Assignments']]:[]),...(['super_admin','coordinator'].includes(user.role)&&(user.role==='super_admin'||user.permissions?.onboarding!==false)?[[Users,'Onboarding']]:[]),[ClipboardCheck,'Assessments'],[CalendarDays,'Calendar'],[CalendarDays,'Attendance'],...((user.role==='super_admin'||(user.role==='coordinator'&&user.permissions?.certificates!==false))?[[GraduationCap,'Certificates']]:[]),[Bell,'Announcements'],[Medal,'Leaderboard'],...((user.role==='super_admin'||(user.role==='coordinator'&&user.permissions?.settings!==false))?[[Settings,'Settings']]:[])];
+ const visibleSection=data?(canOpen(section)?section:String(nav.find(([,label])=>canOpen(String(label)))?.[1]||'Completed')):'';
+ useEffect(()=>{if(visibleSection&&visibleSection!=='Completed')recordActivity(visibleSection);},[visibleSection,user.id]);
  if(!data)return error?<div className="service-error"><ErrorMessage message={error}/><Button onClick={logout}>Return to login</Button></div>:<LoadingScreen/>;
- const currentSection=canOpen(section)?section:String(nav.find(([,label])=>canOpen(String(label)))?.[1]||'Completed');
+ const currentSection=visibleSection;
  const attemptLabel=(a:any)=>{
   if(a.status==='cancelled')return 'Cancelled';
   const attempt=data.attempts.find(row=>row.assessment_id===a.id);

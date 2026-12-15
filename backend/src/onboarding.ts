@@ -77,7 +77,8 @@ export class Onboarding{
   });
  }
  @Post('batches/:id/students')async import(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
-  const group=await this.security.classAccess(await this.staff(req,true),id);
+  const staff=await this.staff(req,true);
+  const group=await this.security.classAccess(staff,id);
   const input=z.object({mode:z.enum(['preview','import']),rows}).parse(body);
   if(input.mode==='preview')return {rows:await this.validate(this.db.query,input.rows)};
   return this.db.transaction(async q=>{
@@ -89,6 +90,7 @@ export class Onboarding{
     await q("INSERT INTO users(id,name,email,roll,role,college_id,class_id,password_hash,activated) VALUES($1,$2,$3,$4,'student',$5,$6,'!',FALSE)",[uid,row.name,row.email,row.roll,group.college_id,id]);
     await this.security.invite(q,{...row,id:uid});
    }
+   await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'students.import',$3,$4)",[randomUUID(),staff.id,id,JSON.stringify({count:checked.length})]);
    return {count:checked.length};
   });
  }
@@ -102,6 +104,7 @@ export class Onboarding{
   await this.db.transaction(async q=>{
    const rows=await q("UPDATE users SET password_hash=$1 WHERE id=$2 AND class_id=$3 AND active AND activated=false RETURNING id",[encoded,id,student.class_id]);
    if(!rows.length)throw new ConflictException('Only pending accounts can receive an initial password.');
+   await q("INSERT INTO audit(id,actor_id,action,target_id) VALUES($1,$2,'student.initial_password',$3)",[randomUUID(),staff.id,id]);
    await q('DELETE FROM password_tokens WHERE user_id=$1',[id]);
    await q("DELETE FROM mail_queue WHERE recipient=(SELECT email FROM users WHERE id=$1) AND status='queued' AND subject IN ('Activate your GenC account','Set your GenC password')",[id]);
   });
@@ -114,6 +117,7 @@ export class Onboarding{
   return this.db.transaction(async q=>{
    const [account]=await q('SELECT id,email,name,activated,active,class_id FROM users WHERE id=$1 FOR UPDATE',[id]);
    if(!account.active||account.activated||account.class_id!==u.class_id)throw new ConflictException('This account is no longer pending.');
+   await q("INSERT INTO audit(id,actor_id,action,target_id) VALUES($1,$2,'student.invited',$3)",[randomUUID(),staff.id,id]);
    const url=await this.security.invite(q,account);return {queued:true,previewUrl:localPreview()?url:undefined};
   });
  }

@@ -1,4 +1,6 @@
+import {enrollDevice,pushConfig,pushOwner} from './security-push';
 import {hash} from 'bcryptjs';
+import {ActivityLog} from './activity';
 import {Body,ConflictException,Controller,ForbiddenException,Get,Inject,Param,Post,Req,BadRequestException} from '@nestjs/common';
 import type {Request} from 'express';
 import {randomUUID} from 'node:crypto';
@@ -10,12 +12,58 @@ import {Mail} from './mail';
 export const modules=['settings','onboarding','assessments','attendance','announcements','certificates','readiness','calendar'];
 @Controller('settings')
 export class Settings {
- constructor(@Inject(Db) private db:Db,@Inject(Security) private security:Security,@Inject(Mail) private mail:Mail){}
+ constructor(@Inject(Db) private db:Db,@Inject(Security) private security:Security,@Inject(Mail) private mail:Mail,@Inject(ActivityLog) private activity:ActivityLog){}
  private async staff(req:Request,write=false){
   const user=await this.security.session(req,write);this.security.admin(user,'settings');return user;
  }
  private securityOwner(user:any){
   return user.id===(process.env.SECURITY_OWNER_ID||'trainer-tharun-amireddy') || user.role==='super_admin';
+ }
+ @Get('security/devices') async devices(@Req() req:Request){
+  const user=await this.staff(req);
+  if(user.id!==pushOwner())return {owner:false};
+  const devices=await this.db.query('SELECT id,created_at,last_sent,failures FROM security_devices WHERE user_id=$1 ORDER BY created_at',[user.id]);
+  return {owner:true,key:pushConfig()?.publicKey,devices};
+ }
+ @Post('security/devices') async subscribe(@Req() req:Request,@Body() body:unknown){
+  const user=await this.staff(req,true);
+  if(user.id!==pushOwner())throw new ForbiddenException('Owner access required.');
+  if(!pushConfig())throw new BadRequestException('Security push is not configured.');
+  const result=await enrollDevice(this.db,user.id,body);
+  if(!result.id)throw new ConflictException('Remove an existing device before adding another.');
+  return result;
+ }
+ @Post('security/devices/remove') async unsubscribe(@Req() req:Request,@Body() body:unknown){
+  const user=await this.staff(req,true);
+  if(user.id!==pushOwner())throw new ForbiddenException('Owner access required.');
+  const {id}=z.object({id:z.string().regex(/^[a-f0-9]{64}$/)}).strict().parse(body);
+  return this.db.transaction(async q=>{
+   const rows=await q('DELETE FROM security_devices WHERE id=$1 AND user_id=$2 RETURNING id',[id,user.id]);
+   if(rows.length)await q("INSERT INTO audit(id,actor_id,action,target_id) VALUES($1,$2,'security.device_removed',$3)",[randomUUID(),user.id,id]);
+   return {removed:rows.length};
+  });
+ }
+ @Post('security/activity') async activityHistory(@Req() req:Request,@Body() query:unknown){
+  const user=await this.staff(req,true);
+  if(!this.securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
+  const filter=z.object({
+   account:z.string().trim().min(1).max(254).optional(),requestId:z.uuid().optional(),
+   before:z.string().regex(/^[0-9]{1,18}$/).optional(),outcome:z.enum(['success','denied','errors','writes','browser']).optional()
+  }).strict().parse(query);
+  const args:string[]=[],conditions=["e.created_at>now()-interval '7 days'"];
+  if(filter.account){
+   const p='$'+args.push(filter.account);
+   conditions.push('e.actor_id IN (SELECT id FROM users WHERE id='+p+' OR lower(roll)=lower('+p+') OR lower(email)=lower('+p+'))');
+  }
+  if(filter.requestId)conditions.push('e.request_id=$'+args.push(filter.requestId)+'::uuid');
+  if(filter.before)conditions.push('e.seq<$'+args.push(filter.before)+'::bigint');
+  if(filter.outcome)conditions.push(({success:'e.status<400',denied:'e.status IN (401,403,429)',errors:'e.status>=400',
+   writes:"e.method NOT IN ('GET','HEAD') AND e.client_action IS NULL",browser:'e.client_action IS NOT NULL'})[filter.outcome]);
+  const entries=await this.db.query(`SELECT e.seq::text AS cursor,e.created_at,e.request_id,e.actor_id,e.role,e.method,e.route,
+   e.status,e.duration_ms,e.ip,e.ip_source,e.client_action,e.session_ref,u.name,u.roll
+   FROM activity_events e LEFT JOIN users u ON u.id=e.actor_id
+   WHERE ${conditions.join(' AND ')} ORDER BY e.seq DESC LIMIT 51`,args);
+  return {entries:entries.slice(0,50),next:entries.length>50?entries[49].cursor:null,health:this.activity.stats()};
  }
  @Get('security') async signIns(@Req() req:Request){
   const user=await this.staff(req);
@@ -33,6 +81,13 @@ export class Settings {
     ) AS suspicious
    FROM login_events e JOIN users u ON u.id=e.user_id
    ORDER BY e.created_at DESC LIMIT 200`,[exempt]);
+ }
+ @Get('security/anomalies') async anomalies(@Req() req:Request){
+  const user=await this.staff(req);
+  if(!this.securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
+  return this.db.query(`SELECT a.id,a.created_at,a.target_id,a.data,u.name,u.roll FROM audit a
+   LEFT JOIN users u ON u.id=a.target_id WHERE a.action='security.anomaly'
+   AND a.created_at>now()-interval '30 days' ORDER BY a.created_at DESC LIMIT 100`);
  }
  @Get('security/alerts') async securityAlerts(@Req() req:Request){
   const user=await this.staff(req);
@@ -86,6 +141,7 @@ export class Settings {
    const passwordHash=input.initialPassword?await hash(input.initialPassword,12):'!';
    const rows=await q("INSERT INTO users(id,name,email,roll,role,college_id,password_hash,activated) VALUES($1,$2,$3,$1,'trainer',$4,$5,false) ON CONFLICT DO NOTHING RETURNING id",[id,input.name,input.email,group.college_id,passwordHash]);
    if(!rows.length)throw new ConflictException('This email already has an account.');
+   await q("INSERT INTO audit(id,actor_id,action,target_id) VALUES($1,$2,'trainer.create',$3)",[randomUUID(),user.id,id]);
    if(input.initialPassword)return {id};
    const url=await this.security.invite(q,{id,name:input.name,email:input.email});
    return {id,...(demoMode()&&process.env.NODE_ENV!=='production'?{activationUrl:url}:{})};
@@ -96,9 +152,12 @@ export class Settings {
   const input=z.object({revision:z.number().int().nonnegative(),trainerIds:z.array(z.string()).max(100)}).parse(body);
   const ids=[...new Set(input.trainerIds)];
   if((await this.db.query("SELECT id FROM users WHERE id=ANY($1::text[]) AND role='trainer' AND active",[ids])).length!==ids.length)throw new BadRequestException('Choose active trainers.');
-  const rows=await this.db.query("UPDATE documents SET data=data || $1::jsonb WHERE kind='class' AND id=$2 AND coalesce((data->>'staffRevision')::int,0)=$3 RETURNING id",[JSON.stringify({trainerIds:ids,staffRevision:input.revision+1}),id,input.revision]);
-  if(!rows.length)throw new ConflictException('Batch assignments changed. Refresh Settings.');
-  return {ok:true};
+  return this.db.transaction(async q=>{
+   const rows=await q("UPDATE documents SET data=data || $1::jsonb WHERE kind='class' AND id=$2 AND coalesce((data->>'staffRevision')::int,0)=$3 RETURNING id",[JSON.stringify({trainerIds:ids,staffRevision:input.revision+1}),id,input.revision]);
+   if(!rows.length)throw new ConflictException('Batch assignments changed. Refresh Settings.');
+   await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'batch.trainers',$3,$4)",[randomUUID(),user.id,id,JSON.stringify({trainerIds:ids})]);
+   return {ok:true};
+  });
  }
  @Post('coordinators/:id') async permissions(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
   const user=await this.staff(req,true);if(user.role!=='super_admin')throw new ForbiddenException();
@@ -106,15 +165,21 @@ export class Settings {
   if(Object.keys(input.modules).some(k=>!modules.includes(k)))throw new BadRequestException('Unknown permission.');
   if(input.classIds&&(await this.db.query("SELECT id FROM documents WHERE kind='class' AND id=ANY($1::text[])",[input.classIds])).length!==new Set(input.classIds).size)throw new BadRequestException('Choose valid batches.');
   const next={...input.expected,...input.modules,classIds:input.classIds||[],collegeIds:[]};
-  const rows=await this.db.query("UPDATE users SET permissions=$1 WHERE id=$2 AND role='coordinator' AND permissions=$3::jsonb RETURNING id",[JSON.stringify(next),id,JSON.stringify(input.expected)]);
-  if(!rows.length)throw new ConflictException('Permissions changed. Refresh Settings.');
-  return {ok:true};
+  return this.db.transaction(async q=>{
+   const rows=await q("UPDATE users SET permissions=$1 WHERE id=$2 AND role='coordinator' AND permissions=$3::jsonb RETURNING id",[JSON.stringify(next),id,JSON.stringify(input.expected)]);
+   if(!rows.length)throw new ConflictException('Permissions changed. Refresh Settings.');
+   await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'coordinator.permissions',$3,$4)",[randomUUID(),user.id,id,JSON.stringify({modules:input.modules,classIds:input.classIds})]);
+   return {ok:true};
+  });
  }
  @Post('senders/:id') async sender(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
-  await this.staff(req,true);
+  const user=await this.staff(req,true);
   const input=z.object({enabled:z.boolean(),dailyLimit:z.number().int().min(0).max(500),revision:z.number().int().nonnegative()}).parse(body);
-  const rows=await this.db.query("UPDATE documents SET data=data || $1::jsonb WHERE kind='mail_sender' AND id=$2 AND coalesce((data->>'revision')::int,0)=$3 RETURNING id",[JSON.stringify({...input,revision:input.revision+1}),id,input.revision]);
-  if(!rows.length)throw new ConflictException('Sender settings changed. Refresh Settings.');
-  return {ok:true};
+  return this.db.transaction(async q=>{
+   const rows=await q("UPDATE documents SET data=data || $1::jsonb WHERE kind='mail_sender' AND id=$2 AND coalesce((data->>'revision')::int,0)=$3 RETURNING id",[JSON.stringify({...input,revision:input.revision+1}),id,input.revision]);
+   if(!rows.length)throw new ConflictException('Sender settings changed. Refresh Settings.');
+   await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'mail.sender',$3,$4)",[randomUUID(),user.id,id,JSON.stringify({enabled:input.enabled,dailyLimit:input.dailyLimit})]);
+   return {ok:true};
+  });
  }
 }

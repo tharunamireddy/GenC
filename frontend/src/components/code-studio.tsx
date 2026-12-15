@@ -3,6 +3,7 @@ import {Code2,Copy,FolderOpen,Maximize2,Minimize2,Play,RotateCcw,Save,Terminal,T
 import {StudioDebugger} from './studio-debugger';
 import {StudioEyes} from './studio-eyes';
 import {useStudioAutocomplete} from './studio-preferences';
+import {recordActivity} from '@/lib/api';
 import {runOnDevice} from '@/lib/studio-runtime';
 import './studio.css';
 import {VelocityTabs} from './velocity-tabs';
@@ -80,14 +81,15 @@ export default function CodeStudio({userId,guided=false,onPythonSuccess}:{userId
  function clearOutput(){setDebug(false);runner.current++;active.current?.abort();setStatus('Ready');setBusy(false);setFrame('');setOutput('');setError('');}
  async function run(){
   clearOutput();const request=runner.current;
+  recordActivity(mode==='web'?'studio.preview':'studio.run');
   if(mode==='web'){setFrame(preview(project.files));setPreviewVersion(n=>n+1);setStatus('Updated');return;}
   setBusy(true);
   try{
    const controller=new AbortController();active.current=controller;
    setStatus(mode==='java'?'Compiling Java…':mode==='python'?'Starting Python…':'Running…');
    const r=await runOnDevice(mode,project.files[mode],project.stdin,controller.signal);
-   if(request===runner.current){setOutput(r.stdout);setStatus(r.status);setError(r.stderr);if(mode==='python'&&r.status==='Finished'&&!r.stderr)onPythonSuccess?.();}
-  }catch(e){if(request===runner.current){setStatus('Error');setError((e as Error).message);}}
+   if(request===runner.current){recordActivity(r.stderr||r.status!=='Finished'?'studio.error':'studio.finished');setOutput(r.stdout);setStatus(r.status);setError(r.stderr);if(mode==='python'&&r.status==='Finished'&&!r.stderr)onPythonSuccess?.();}
+  }catch(e){if(request===runner.current){recordActivity('studio.error');setStatus('Error');setError((e as Error).message);}}
   finally{if(request===runner.current)setBusy(false);}
  }
  async function manage(action:'save'|'open'|'delete',id:string){
@@ -95,6 +97,7 @@ export default function CodeStudio({userId,guided=false,onPythonSuccess}:{userId
    if(action==='save'){await set(prefix+id,project);notices.notify('Project saved on this device.');}
    if(action==='open'){const p=await get<Project>(prefix+id);if(!p)throw Error('Project unavailable.');clearOutput();update(p);setName(id);}
    if(action==='delete'){if(!window.confirm('Delete '+id+' from this device?'))return;await del(prefix+id);notices.notify('Local project deleted.');}
+   recordActivity('studio.'+action);
    await list();
   }catch(e){setError((e as Error).message);}
  }
@@ -134,7 +137,7 @@ export default function CodeStudio({userId,guided=false,onPythonSuccess}:{userId
    {frame?<iframe key={previewVersion} title="Project preview" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={frame}/>:<div className="lab-preview-empty">Run preview to see your page.</div>}
    {error&&<ErrorMessage message={error}/>}
   </div>:<>
-   <div className="lab-runbar">{(mode==='python'||mode==='javascript')&&<Button variant="secondary" disabled={busy||debug} onClick={()=>{clearOutput();setDebug(true);}}>Debug</Button>}<Button className={guided?'python-guide-run':''} onClick={run} disabled={busy}><Play size={15}/>{busy?'Running…':'Run code'}</Button></div>
+   <div className="lab-runbar">{(mode==='python'||mode==='javascript')&&<Button variant="secondary" disabled={busy||debug} onClick={()=>{clearOutput();recordActivity('studio.debug');setDebug(true);}}>Debug</Button>}<Button className={guided?'python-guide-run':''} onClick={run} disabled={busy}><Play size={15}/>{busy?'Running…':'Run code'}</Button></div>
 
    {!debug&&<section className="lab-console" aria-label="Execution output"><header><strong><Terminal size={16}/>Console</strong><span role="status">{status}</span></header>
     <pre>{output||(!error&&status==='Ready'?'›':'')}</pre>{error&&<ErrorMessage message={error}/>}

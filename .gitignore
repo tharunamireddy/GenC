@@ -8,3 +8,9 @@ dist/
 *.log
 .sites-runtime/
 .DS_Store
+
+tools/security-archive/wrangler.jsonc
+tools/security-archive/.wrangler/
+tools/security-archive/.dev.vars*
+
+tools/security-archive/.env.render-archive

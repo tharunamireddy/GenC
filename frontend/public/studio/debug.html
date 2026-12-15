@@ -8,11 +8,69 @@ function log(text) {
   output += text;
   if (output.length > 32000) throw Error('Output limit exceeded.');
 }
+const identities=new WeakMap();
+let nextId=1;
+function identity(node){
+  if(!identities.has(node))identities.set(node,nextId++);
+  return identities.get(node);
+}
+function field(node,key,python){
+  if(!node||typeof node!=='object')return;
+  if(!python)return Object.getOwnPropertyDescriptor(node,key)?.value;
+  const dict=node.tp$name==='dict'?node:node.$d;
+  if(dict?.tp$name==='dict')return dict.mp$lookup(new Sk.builtin.str(key));
+}
+function nodeView(root,python){
+  const read=(obj,key)=>field(obj,key,python);
+  const payload=obj=>['val','data','value','key','item'].map(k=>read(obj,k)).find(v=>v!==undefined);
+  const vacant=v=>v==null||(python&&v.tp$name==='NoneType');
+  if(payload(root)===undefined)return;
+  const tree=read(root,'left')!==undefined||read(root,'right')!==undefined;
+  if(!tree&&read(root,'next')===undefined)return;
+  const queue=[root],visited=new Set(),children=[];
+  while(queue.length&&children.length<24&&remaining>0){
+    const node=queue.shift();
+    if(visited.has(node))continue;
+    visited.add(node);
+    const value=payload(node);
+    const label=value===node?'self':inspect(value,python,3).text;
+    const links={};
+    for(const key of tree?['left','right']:['next','prev']){
+      const target=read(node,key);
+      if(key==='prev'&&target===undefined)continue;
+      if(vacant(target))links[key]=null;
+      else if(typeof target==='object'){
+        links[key]=identity(target);
+        if(key!=='prev'&&!visited.has(target))queue.push(target);
+      }else links[key]='?';
+    }
+    children.push({name:String(identity(node)),text:label,links});
+  }
+  return {text:tree?'Binary tree':'Linked list',children,ref:identity(root)};
+}
 function inspect(value, python, depth=0) {
   const type = python ? value?.tp$name : Array.isArray(value) ? 'array' : typeof value;
   const sequence = python ? ['list','tuple'].includes(type) : type==='array';
   const mapping = python ? type==='dict' : type==='object' && value!==null;
   if (--remaining < 0) return {text:'…'};
+  if(depth===0&&value&&typeof value==='object'&&!sequence){
+    const nodes=nodeView(value,python);
+    if(nodes)return nodes;
+  }
+  const isSet=python?type==='set'||type==='frozenset':value instanceof Set;
+  const isMap=!python&&value instanceof Map;
+  if(isSet||isMap){
+    const size=python?value.sq$length():value.size;
+    const result={text:(isSet?'Set':'Map')+' ['+size+']',children:[]};
+    if(depth>=3)return result;
+    const iterator=python?value.tp$iter():value.entries();
+    for(let i=0;i<Math.min(size,20)&&remaining>0;i++){
+      const pair=python?[i,iterator.tp$iternext()]:iterator.next().value;
+      result.children.push({name:isSet?String(i):inspect(pair[0],false,3).text,...inspect(pair[1],python,depth+1)});
+    }
+    if(result.children.length<size)result.children.push({name:'…',text:'more'});
+    return result;
+  }
   if (sequence || mapping) {
     const items = sequence ? (python ? value.v : value) : null;
     const size = sequence ? items.length : python ? value.sq$length() : Object.keys(value).length;

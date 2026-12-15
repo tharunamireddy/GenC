@@ -310,3 +310,19 @@ html[data-glass-transition]::view-transition-image-pair(root) { isolation: isola
 html[data-theme=light] .portal .sidebar .demo-banner { background: var(--blue-soft); }
 html[data-theme=light] .portal .sidebar p { color: var(--muted); }
 html[data-theme=light] .portal .sidebar nav button.active { background: transparent; color: var(--ink); }
+
+/* Keep the native picker and keyboard behaviour across workspace forms. */
+.portal :where(select:not([multiple]),input.studio-field,textarea.studio-field) {
+ border:1px solid var(--line);
+ border-radius:12px;
+ background-color:color-mix(in srgb,var(--surface) 86%,transparent);
+ color:var(--ink);
+ box-shadow:inset 0 1px 3px #1721360b;
+}
+.portal select:not([multiple]) {padding:.63rem .85rem;max-width:100%;cursor:pointer}
+.portal select option {color:var(--ink);background:var(--surface)}
+.portal :is(select,.studio-field):focus-visible {
+ outline:3px solid color-mix(in srgb,var(--blue) 24%,transparent);
+ outline-offset:2px;
+ border-color:var(--blue);
+}

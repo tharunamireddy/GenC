@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Db} from '../dist/db.js';
+import {Security} from '../dist/security.js';
+import {totp,verifyStaff} from '../dist/mfa.js';
+import {hash} from 'bcryptjs';
+test('MFA verifies RFC vectors, rejects missing, duplicate and replayed codes and revokes rotated sessions',async t=>{
+ const key='GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+ assert.equal(totp(key,1),'287082');
+ Object.assign(process.env,{NODE_ENV:'test',DATA_DIR:'memory://',DATABASE_URL:'',GENC_STAFF_TOTP:JSON.stringify({alice:key})});
+ const db=new Db(),security=new Security(db);t.after(()=>db.onModuleDestroy());
+ await db.query(`INSERT INTO users(id,email,roll,name,role,college_id,password_hash)
+ VALUES ('alice','alice@example.test','roll','A','trainer','school',$1)`,[await hash('fixture',4)]);
+ let token;
+ const res={cookie:(_,v)=>{token=v;}};
+ const login=otp=>security.login('roll','fixture',res,undefined,otp);
+ assert.deepEqual(await login(),{mfaRequired:true});assert.equal(token,undefined);
+ const code=totp(key,Math.floor(Date.now()/30000));
+ const attempts=await Promise.allSettled([login(code),login(code)]);
+ assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
+ const req=()=>({cookies:{genc_session:token}});
+ assert.equal((await security.session(req())).id,'alice');
+ process.env.GENC_STAFF_TOTP=JSON.stringify({alice:key,bob:key});
+ await assert.rejects(()=>login(code),/administrator/);
+ process.env.GENC_STAFF_TOTP=JSON.stringify({alice:'A'.repeat(32)});
+ await assert.rejects(()=>security.session(req()),/Sign in again/);
+ await db.query('UPDATE staff_mfa_state SET last_tick=-1,tries=0');
+ const next=totp('A'.repeat(32),Math.floor(Date.now()/30000));
+ const tick=Math.floor(Date.now()/30000);
+ const invalid=['123456','234567','345678','456789'].find(c=>![-1,0,1].some(d=>totp('A'.repeat(32),tick+d)===c));
+ for(let i=0;i<5;i++)await assert.rejects(()=>verifyStaff(db,'alice',invalid));
+ await assert.rejects(()=>verifyStaff(db,'alice',next));
+ await db.query("UPDATE staff_mfa_state SET window_start=now()-interval '6 minutes'");
+ assert.ok(await verifyStaff(db,'alice',next));
+});
