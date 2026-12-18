@@ -62,7 +62,7 @@ export class AppController {
  @Post('auth/password/reset') async reset(@Body() body:any,@Req() req:Request){const b=z.object({token:z.string().min(20).max(200),password:z.string().min(12).max(128)}).parse(body);return this.security.resetPassword(b.token,b.password,req);}
  @Post('activity') async clientEvent(@Req() req:Request,@Body() body:unknown){
   await this.security.session(req,true);
-  const {action}=z.object({action:z.enum(['Overview','Practice','Assessments','Calendar','Code studio','Announcements','Leaderboard','Jobs','Profile','Classes','Readiness','Assignments','Onboarding','Attendance','Certificates','Settings','studio.run','studio.finished','studio.error','studio.debug','studio.preview','studio.save','studio.open','studio.delete'])}).strict().parse(body);
+  const {action}=z.object({action:z.enum(['Overview','Practice','Assessments','Calendar','Code studio','Algo','Announcements','Leaderboard','Jobs','Profile','Classes','Readiness','Assignments','Onboarding','Attendance','Certificates','Settings','studio.run','studio.finished','studio.error','studio.debug','studio.preview','studio.save','studio.open','studio.delete'])}).strict().parse(body);
   clientActions.set(req,action);
   return {ok:true};
  }
