@@ -76,6 +76,7 @@ export class Grading implements OnModuleInit,OnModuleDestroy {
    await this.db.query("DELETE FROM documents WHERE kind='announcement' AND (data->>'expiresAt')::timestamptz<=now() AND coalesce(jsonb_array_length(data->'attachments'),0)=0");
    await this.db.query("DELETE FROM documents WHERE kind='browser_ticket' AND (data->>'expiresAt')::bigint<$1",[Date.now()]);
    await this.db.query('DELETE FROM sessions WHERE expires_at<=now()');
+   await this.db.query("DELETE FROM request_nonces WHERE created_at<now()-interval '6 minutes'");
    await this.db.query("DELETE FROM audit WHERE action IN ('security.api_denied','security.anomaly') AND created_at<now()-interval '30 days'");
    if(Date.now()>=this.nextPrune){
     this.nextPrune=Date.now()+300000;

@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { Db } from './db';
 import { Seed, catalogue } from './seed';
+import {cookieName,production} from './browser-proof';
 import { Security, publicUser, demoMode, digest, isAdmin, canManage } from './security';
 import { Execution } from './execution';
 import { Grading, sanitizeAssessment, sanitizeQuestion } from './grading';
@@ -49,7 +50,7 @@ export class AppController {
   if(!u)throw new NotFoundException('This demo account is unavailable.');
   return this.security.createSession(u,res,'demo',req);
  }
- @Post('auth/logout') async logout(@Req() req:Request,@Res({passthrough:true}) res:Response){await this.security.session(req,true);await this.db.query('DELETE FROM sessions WHERE token_hash=$1',[digest(req.cookies.genc_session)]);res.clearCookie('genc_session',{path:'/',httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax'});return {ok:true};}
+ @Post('auth/logout') async logout(@Req() req:Request,@Res({passthrough:true}) res:Response){await this.security.session(req,true);await this.db.query('DELETE FROM sessions WHERE token_hash=$1',[digest(req.cookies[cookieName()])]);res.clearCookie(cookieName(),{path:'/',httpOnly:true,secure:production(),sameSite:'strict'});return {ok:true};}
  @Post('auth/password/request') async requestPassword(@Body() body:any){
   const b=z.object({email:z.email()}).parse(body);
   const origin=(process.env.FRONTEND_ORIGIN||'http://localhost:3000').split(',')[0];

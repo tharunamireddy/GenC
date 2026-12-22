@@ -9,6 +9,11 @@ const config: NextConfig = {
   async headers() {
     const noIndex = [{key:'X-Robots-Tag',value:'noindex, nofollow'}];
     return [
+      {source:'/',headers:[
+        {key:'Content-Security-Policy',value:"frame-ancestors 'none'; base-uri 'self'; object-src 'none'"},
+        {key:'Referrer-Policy',value:'no-referrer'},
+        {key:'X-Frame-Options',value:'DENY'},
+      ]},
       {source:'/api/:path*',headers:noIndex},
       {source:'/debug-preview/:path*',headers:noIndex},
       {source:'/studio/:path*',headers:noIndex},

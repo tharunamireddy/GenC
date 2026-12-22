@@ -10,6 +10,9 @@ export class Files implements OnModuleInit,OnModuleDestroy {
  constructor(@Inject(Db) private db:Db){}
  onModuleInit(){this.timer=setInterval(()=>void this.cleanup(),60000);this.timer.unref();void this.cleanup();}
  onModuleDestroy(){if(this.timer)clearInterval(this.timer);}
+ private validatePath(path:string){
+  if(typeof path!=='string'||!/^[-\w]+\/[-\w]+$/.test(path))throw new BadRequestException('Invalid file path.');
+ }
  private headers(){return {'apikey':process.env.SUPABASE_SERVICE_ROLE_KEY!,'Authorization':`Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`};}
  private configured(){return !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);}
  async upload(file:any,classId:string,userId:string,expiresAt:string,collegeId:string){
@@ -19,10 +22,11 @@ export class Files implements OnModuleInit,OnModuleDestroy {
   if(!pdf&&!text)throw new BadRequestException('Only PDF and plain text files are supported.');
   const id=randomUUID(),name=String(file.originalname).replace(/[^\w. ()-]/g,'').slice(0,100)||'resource.pdf';
   const path=`${classId}/${id}`,type=pdf?'application/pdf':'text/plain';
+  this.validatePath(path);
   await this.db.put(id,'file',{name,path,type,size:file.size,expiresAt,storage:this.configured()?'supabase':'local'},classId,userId,collegeId);
   if(this.configured()) {
    const url=`${process.env.SUPABASE_URL}/storage/v1/object/${process.env.SUPABASE_BUCKET||'training-files'}/${path}`;
-   const response=await fetch(url,{method:'POST',headers:{...this.headers(),'Content-Type':type},body:new Uint8Array(file.buffer),signal:AbortSignal.timeout(20000)});
+   const response=await fetch(url,{method:'POST',headers:{...this.headers(),'Content-Type':type},body:new Uint8Array(file.buffer),redirect:'error',signal:AbortSignal.timeout(20000)});
    if(!response.ok)throw new ServiceUnavailableException('File storage is unavailable.');
   } else {
    if(process.env.NODE_ENV==='production')throw new ServiceUnavailableException('Private file storage is not configured.');
@@ -31,16 +35,18 @@ export class Files implements OnModuleInit,OnModuleDestroy {
   return {id,name,type,size:file.size};
  }
  async read(doc:any){
+  this.validatePath(doc.data.path);
   if(doc.data.storage==='supabase'){
-   const response=await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/authenticated/${process.env.SUPABASE_BUCKET||'training-files'}/${doc.data.path}`,{headers:this.headers(),signal:AbortSignal.timeout(20000)});
+   const response=await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/authenticated/${process.env.SUPABASE_BUCKET||'training-files'}/${doc.data.path}`,{headers:this.headers(),redirect:'error',signal:AbortSignal.timeout(20000)});
    if(!response.ok)throw new ServiceUnavailableException('The resource is unavailable.');
    return Buffer.from(await response.arrayBuffer());
   }
   return readFile(resolve('.data/uploads',doc.data.path));
  }
  async remove(doc:any){
+  this.validatePath(doc.data.path);
   if(doc.data.storage==='supabase'){
-   const response=await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/${process.env.SUPABASE_BUCKET||'training-files'}`,{method:'DELETE',headers:{...this.headers(),'Content-Type':'application/json'},body:JSON.stringify({prefixes:[doc.data.path]}),signal:AbortSignal.timeout(20000)});
+   const response=await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/${process.env.SUPABASE_BUCKET||'training-files'}`,{method:'DELETE',headers:{...this.headers(),'Content-Type':'application/json'},body:JSON.stringify({prefixes:[doc.data.path]}),redirect:'error',signal:AbortSignal.timeout(20000)});
    if(!response.ok)throw new Error('Storage deletion failed');
   } else await rm(resolve('.data/uploads',doc.data.path),{force:true});
   await this.db.query('DELETE FROM documents WHERE id=$1',[doc.id]);

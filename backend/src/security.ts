@@ -1,3 +1,4 @@
+import {browserKey,checkProof,cookieName,production as deployed} from './browser-proof';
 import {requiredMfa,staffKey,mfaMethod,verifyStaff} from './mfa';
 import {requestActors,loginTargets} from './api-security-monitor';
 import { Injectable, Inject, UnauthorizedException, ForbiddenException, BadRequestException } from '@nestjs/common';
@@ -18,18 +19,19 @@ export class Security {
  constructor(@Inject(Db) private db:Db) {}
  private verified=new WeakMap<Request,any>();
  async session(req:Request, mutating=false) {
-  const token=req.cookies?.genc_session;
+  const token=req.cookies?.[cookieName()];
   if(typeof token!=='string') throw new UnauthorizedException('Please sign in to continue.');
-  const row=this.verified.get(req)??(await this.db.query(`SELECT u.*,s.id AS session_ref,s.csrf,s.role AS session_role,s.auth_method FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=TRUE`,[digest(token)]))[0];
+  const row=this.verified.get(req)??(await this.db.query(`SELECT u.*,s.id AS session_ref,s.csrf,s.browser_key,s.role AS session_role,s.auth_method FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=TRUE`,[digest(token)]))[0];
   if(row?.permissions?.eventExpiresAt&&Date.parse(row.permissions.eventExpiresAt)<=Date.now())throw new UnauthorizedException('Your 12-hour event access has ended.');
   if(!row) throw new UnauthorizedException('Your session has expired. Please sign in again.');
-  const production=process.env.NODE_ENV==='production';
+  const production=deployed();
   if(production && row.auth_method==='demo')throw new UnauthorizedException('Sign in again to verify your account.');
   if(row.role!=='student' && (production || requiredMfa(row.role))){
    const expected=requiredMfa(row.role)?mfaMethod(staffKey(row.id)):'password';
    if(row.auth_method!==expected)throw new UnauthorizedException('Sign in again to verify your account.');
   }
   if(row.role!==row.session_role)throw new UnauthorizedException('Your permissions changed. Sign in again.');
+  if(!this.verified.has(req))await checkProof(this.db,req,row.browser_key,row.session_ref);
   this.verified.set(req,row);
   requestActors.set(req,{id:row.id,role:row.role,sessionRef:row.session_ref});
   if(mutating) {
@@ -41,6 +43,7 @@ export class Security {
  async createSession(user:any,res:Response,method:'password'|'demo'|'event',req?:Request,otp?:string) {
   if(process.env.NODE_ENV==='production'&&(method==='demo'||(user.role!=='student'&&method!=='password')))
    throw new UnauthorizedException('Sign in again to verify your account.');
+  const key=browserKey(req);
   let authMethod:string=method;
   if(requiredMfa(user.role)){
    if(method!=='password'||!otp||!/^[0-9]{6}$/.test(otp))throw new UnauthorizedException('Authenticator verification is required.');
@@ -51,9 +54,10 @@ export class Security {
   const token=randomBytes(32).toString('base64url'),csrf=randomBytes(24).toString('base64url');
   const role=user.role,sessionId=randomUUID(),network=networkIdentity(req);
   await this.db.transaction(async q=>{
-   const [account]=await q('SELECT active,role,password_hash FROM users WHERE id=$1 FOR SHARE',[user.id]);
+   const [account]=await q('SELECT active,role,password_hash FROM users WHERE id=$1 FOR UPDATE',[user.id]);
    if(!account?.active || account.role!==role || (method==='password' && account.password_hash!==user.password_hash))throw new UnauthorizedException('Sign in again.');
-   await q('INSERT INTO sessions(token_hash,user_id,csrf,role,expires_at,auth_method,id) VALUES($1,$2,$3,$4,$5,$6,$7)',[digest(token),user.id,csrf,role,new Date(Date.now()+lifetime),authMethod,sessionId]);
+   await q('DELETE FROM sessions WHERE user_id=$1',[user.id]);
+   await q('INSERT INTO sessions(token_hash,user_id,csrf,role,expires_at,auth_method,id,browser_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[digest(token),user.id,csrf,role,new Date(Date.now()+lifetime),authMethod,sessionId,key]);
    await q('INSERT INTO login_events(id,user_id,role,session_id,ip,peer,reported_ip,ip_source,agent) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[randomUUID(),user.id,role,sessionId,network.ip,network.peer,network.reportedIp,network.ipSource,network.agent]);
    if(user.role!=='student'&&!isAdmin(user))await q("INSERT INTO audit(id,actor_id,action,target_id) VALUES($1,$2,'auth.staff_login',$2)",[randomUUID(),user.id]);
    if(isAdmin(user)){
@@ -65,7 +69,8 @@ export class Security {
    }
   });
   if(req)requestActors.set(req,{id:user.id,role,sessionRef:sessionId});
-  res.cookie('genc_session',token,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',maxAge:lifetime,path:'/'});
+  if(deployed())res.clearCookie('genc_session',{path:'/',secure:true,httpOnly:true});
+  res.cookie(cookieName(),token,{httpOnly:true,secure:deployed(),sameSite:'strict',maxAge:lifetime,path:'/'});
   return {user:publicUser({...user,baseRole:user.role,role}),csrf};
  }
  async login(email:string,password:string,res:Response,req?:Request,otp?:string) {
@@ -73,6 +78,8 @@ export class Security {
   if(req&&u?.active)loginTargets.set(req,u.id);
   if(!u || !u.active || !(await compare(password,u.password_hash))) throw new UnauthorizedException('The email/roll number or password is incorrect.');
 
+  if(deployed()&&u.role==='student'&&password.trim().toLowerCase()===u.roll.toLowerCase())
+   throw new UnauthorizedException('Roll-number passwords have been disabled. Reset your password or contact your trainer.');
   if(!u.activated){
    const token=randomBytes(32).toString('base64url');
    await this.db.transaction(async q=>{
@@ -168,8 +175,10 @@ export class Security {
   const passwordHash=await hash(password,12);
   const actor=await this.db.transaction(async q=>{
    const [owner]=await q('SELECT user_id FROM password_tokens WHERE token_hash=$1',[digest(token)]);
-   const [account]=owner?await q('SELECT activated,password_hash,role,permissions FROM users WHERE id=$1 AND active FOR UPDATE',[owner.user_id]):[];
+   const [account]=owner?await q('SELECT activated,password_hash,role,permissions,roll FROM users WHERE id=$1 AND active FOR UPDATE',[owner.user_id]):[];
    if(!account)throw new BadRequestException('This link is invalid or expired. Request another one.');
+   if(deployed()&&account.role==='student'&&password.trim().toLowerCase()===account.roll.toLowerCase())
+    throw new BadRequestException('Choose a password different from your roll number.');
    if(!account.activated&&account.password_hash!=='!'&&await compare(password,account.password_hash))throw new BadRequestException('Choose a password different from the initial password.');
    const [row]=await q('DELETE FROM password_tokens WHERE token_hash=$1 AND expires_at>now() RETURNING user_id',[digest(token)]);
    if(account.permissions?.eventExpiresAt&&Date.parse(account.permissions.eventExpiresAt)<=Date.now())throw new UnauthorizedException('Your 12-hour event access has ended.');

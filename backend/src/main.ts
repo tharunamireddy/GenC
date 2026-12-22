@@ -11,6 +11,7 @@ import {RequestBudget} from './network-security';
 import {ApiSecurityMonitor} from './api-security-monitor';
 import {Db} from './db';
 import {ActivityLog} from './activity';
+import {cookieName} from './browser-proof';
 import {Security} from './security';
 import {CampusEvent} from './campus-event';
 import {AppController, AppModule } from './app';
@@ -28,6 +29,13 @@ class Errors implements ExceptionFilter {
 
 export async function createApp(){
  if(process.env.NODE_ENV==='production'){
+  const storage=process.env.SUPABASE_URL;
+  if(storage&&!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(storage))throw new Error('Use the HTTPS Supabase project origin for storage.');
+  if(process.env.SUPABASE_BUCKET&&!/^[-\w]+$/.test(process.env.SUPABASE_BUCKET))throw new Error('Invalid storage bucket.');
+  if(process.env.JUDGE0_URL){
+   const judge=new URL(process.env.JUDGE0_URL);
+   if(judge.protocol!=='https:'||judge.username||judge.password||judge.search||judge.hash)throw new Error('Configure a trusted HTTPS Judge0 endpoint.');
+  }
   const origins=(process.env.FRONTEND_ORIGIN||'').split(',').map(s=>s.trim());
   if(origins.some(origin=>{try{const url=new URL(origin);return url.protocol!=='https:'||url.origin!==origin;}catch{return true;}}))throw new Error('FRONTEND_ORIGIN must contain the exact HTTPS website origin(s) in production.');
  }
@@ -60,6 +68,10 @@ export async function createApp(){
  });
  app.use((req:any,res:any,next:any)=>{
   res.setHeader('Cache-Control','no-store');
+  if(req.headers['sec-fetch-site']==='cross-site')return res.status(403).json({message:'Cross-site requests are blocked.'});
+  const path=req.originalUrl.split('?')[0];
+  if(!path.startsWith('/')||/\/\/|\\|%(?:2f|5c|2e|25|0[0-9a-f]|1[0-9a-f]|7f)|(?:^|\/)\.{1,2}(?:\/|$)/i.test(path))
+   return res.status(400).json({message:'Invalid request path.'});
   if(!['GET','HEAD','OPTIONS'].includes(req.method)){
    const origin=req.headers.origin;
    if(typeof origin!=='string'||!origins.includes(origin))return res.status(403).json({message:'This request origin is not allowed.'});
@@ -80,8 +92,8 @@ export async function createApp(){
     res.setHeader('Retry-After','60');return res.status(429).json({message:'Too many sign-in attempts. Please wait a moment.'});
    }
   }
-  const credential=req.cookies?.genc_session;
-  if(typeof credential==='string' && !limits.allow('session:'+credential.slice(0,128),240)){
+  const credential=req.cookies?.[cookieName()];
+  if(typeof credential==='string' && !limits.allow('session:'+createHash('sha256').update(credential).digest('hex'),240)){
    res.setHeader('Retry-After','60');return res.status(429).json({message:'Too many requests. Please wait a moment.'});
   }
   next();

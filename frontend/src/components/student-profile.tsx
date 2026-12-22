@@ -1,4 +1,5 @@
 'use client';
+import {downloadFile} from '@/lib/api';
 import {useMemo,useRef,useState,type FormEvent} from 'react';
 import {Award,BookOpen,Check,Code2,Download,Flame,Github,GraduationCap,Linkedin,Mail,MapPin,Medal,Pencil,Target} from 'lucide-react';
 import {createPortal} from 'react-dom';
@@ -66,7 +67,7 @@ export default function StudentProfilePanel({data,onSave}:{data:PortalData;onSav
  {progress&&<ActivityGrid activity={progress.activity||[]}/>}
  <div className="pf-columns"><section className="pf-card pf-topics"><h2><Code2/>Practice by topic</h2>{profile.focus&&<p className="pf-focus">Current focus · {profile.focus}</p>}
  {[...topics].sort((a,b)=>b[1].done-a[1].done).slice(0,5).map(([topic,{done,total}])=><div className="pf-topic" key={topic}><div><strong>{topic}</strong><small>{done} / {total}</small></div><progress aria-label={topic} max={total} value={done}/></div>)}{!topics.size&&<p>No practice topics available.</p>}</section>
- <section className="pf-card pf-cert"><h2><Award/>Certificates</h2>{certificates.length?certificates.map(c=><div className="pf-award" key={c.id}><div><strong>{c.course}</strong><p>Issued {dateLabel(c.issued.slice(0,10))}</p></div><a aria-label={'Download '+c.course+' certificate'} href={'/api/certificates/'+encodeURIComponent(c.id)+'/pdf'}><Download size={18}/></a></div>):<p>Your certificates appear here when issued by your coordinator.</p>}</section>
+ <section className="pf-card pf-cert"><h2><Award/>Certificates</h2>{certificates.length?certificates.map(c=><div className="pf-award" key={c.id}><div><strong>{c.course}</strong><p>Issued {dateLabel(c.issued.slice(0,10))}</p></div><a aria-label={'Download '+c.course+' certificate'} onClick={downloadFile} href={'/api/certificates/'+encodeURIComponent(c.id)+'/pdf'}><Download size={18}/></a></div>):<p>Your certificates appear here when issued by your coordinator.</p>}</section>
  {course&&<section className="pf-card pf-curriculum"><h2><BookOpen/>{course.title}</h2><ol>{course.topics?.map((topic:string,i:number)=><li key={topic}>{progress?.learningCompleted?.includes(i)?<Check aria-label="Completed" size={15}/>:<i aria-hidden="true"/>}{topic}</li>)}</ol></section>}{user.classId!=='gnits-java-event-20261201'&&<section className="pf-card"><h2>Account security</h2><p>Send a password reset link to {user.email}.</p><Button variant="secondary" disabled={resetBusy} onClick={requestReset}>{resetBusy?'Requesting…':'Change password'}</Button>{resetMessage&&<p role="status">{resetMessage}</p>}</section>}</div>
  {editing&&<EditProfile initial={profile} onSave={v=>{onSave(v);setNotice('Profile saved.');}} onClose={()=>setEditing(false)}/>}</section>;
 }

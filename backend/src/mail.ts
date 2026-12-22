@@ -36,12 +36,12 @@ export class Mail {
     for(const sender of senders){
      if(sender.sent>=sender.dailyLimit)continue;
      try{
-      const tokenResponse=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:process.env.GOOGLE_CLIENT_ID!,client_secret:process.env.GOOGLE_CLIENT_SECRET!,refresh_token:sender.id==='mail-primary'?process.env.GMAIL_PRIMARY_REFRESH_TOKEN!:process.env.GMAIL_SECONDARY_REFRESH_TOKEN!,grant_type:'refresh_token'}),signal:AbortSignal.timeout(15000)});
+      const tokenResponse=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:process.env.GOOGLE_CLIENT_ID!,client_secret:process.env.GOOGLE_CLIENT_SECRET!,refresh_token:sender.id==='mail-primary'?process.env.GMAIL_PRIMARY_REFRESH_TOKEN!:process.env.GMAIL_SECONDARY_REFRESH_TOKEN!,grant_type:'refresh_token'}),redirect:'error',signal:AbortSignal.timeout(15000)});
       const token=await tokenResponse.json() as any;
       if(!tokenResponse.ok||!token.access_token)throw new Error('Sender authorization needs reconnection.');
       const subject=`=?UTF-8?B?${Buffer.from(row.subject).toString('base64')}?=`;
       const raw=Buffer.from(`From: GenC <${sender.email}>\r\nTo: ${row.recipient}\r\nSubject: ${subject}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(row.body).toString('base64')}`).toString('base64url');
-      const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:`Bearer ${token.access_token}`,'Content-Type':'application/json'},body:JSON.stringify({raw}),signal:AbortSignal.timeout(15000)});
+      const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:`Bearer ${token.access_token}`,'Content-Type':'application/json'},body:JSON.stringify({raw}),redirect:'error',signal:AbortSignal.timeout(15000)});
       if(!response.ok){if(response.status===429||response.status===403){sender.sent=sender.dailyLimit;continue;}throw new Error('The email provider did not accept this message.');}
       await this.db.query("UPDATE mail_queue SET status='sent',body='',sender=$1,sent_at=now(),error=NULL,attempts=attempts+1 WHERE id=$2",[sender.email,row.id]);sender.sent++;sent++;delivered=true;break;
      }catch(e:any){await this.db.query('UPDATE mail_queue SET error=$1,attempts=attempts+1 WHERE id=$2',[e.message,row.id]);}

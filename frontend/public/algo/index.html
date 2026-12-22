@@ -23,12 +23,12 @@
             <path d="M1 10L17 1L33 10L17 19Z" fill="#73adff" /></svg
           >AlgoTrace</strong
         >
-        <nav>
-          <button id="back" data-icon="fork">Backtracking</button
-          ><button id="trees" data-icon="tree">Binary Trees</button>
+        <nav aria-label="Choose a question">
+          <select id="topic" aria-label="Topic"></select>
+          <select id="question" aria-label="Question"></select>
         </nav>
         <div class="tools">
-          <button id="library">All 10 algorithms</button>
+          <button id="library">All questions</button>
           <button
             id="keys"
             title="Keyboard shortcuts"
@@ -44,9 +44,21 @@
       </div>
     </header>
     <main class="wrap" data-enter>
+      <section id="guide" aria-labelledby="problem">
+        <div class="meta"><span id="number"></span><span id="difficulty"></span></div>
+        <h1 id="problem"></h1>
+        <p id="summary"></p>
+        <div class="example"><div>Input<code id="exampleIn"></code></div><div>Output<code id="exampleOut"></code></div></div>
+        <h2>Hints</h2>
+        <ol id="hints" aria-live="polite"></ol>
+        <button class="primary" id="reveal"></button>
+      </section>
+      <div id="workspace" hidden>
       <div class="bar">
+        <button id="review" data-icon="bulb">Hints</button>
+        <select id="sample" aria-label="Example" hidden></select>
         <h1 id="title">Subsets</h1>
-        <select id="algo" aria-label="Tree algorithm" hidden></select>
+
         <div class="segments" id="modes">
           <button id="loop">For Loop</button
           ><button id="choice">Include / Exclude</button
@@ -100,6 +112,7 @@
           >
         </div>
       </section>
+      </div>
     </main>
     <dialog>
       <div class="head">
@@ -109,6 +122,10 @@
       <div id="content"></div>
     </dialog>
     <script src="engine.js"></script>
+    <script src="examples.js"></script>
+    <script src="diagrams.js"></script>
+    <script src="lessons.js"></script>
+    <script src="languages.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

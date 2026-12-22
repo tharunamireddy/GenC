@@ -1,0 +1,27 @@
+.connection-wait {
+  position:fixed;
+  z-index:100;
+  inset:auto 0 max(20px,env(safe-area-inset-bottom));
+  width:min(380px,calc(100% - 28px));
+  margin-inline:auto;
+  display:flex;
+  gap:14px;
+  align-items:center;
+  padding:16px;
+  background:var(--surface);
+  color:var(--ink);
+  border:1px solid var(--line);
+  box-shadow:0 12px 42px #19255320;
+  border-radius:20px;
+  text-align:left;
+  font-size:15px;
+}
+.connection-wait p {font-size:13px;line-height:1.45;color:var(--muted);margin:4px 0 0}
+.connection-time,.connection-time b {
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  font-variant-numeric:tabular-nums;
+}
+.connection-time {flex:none;width:54px;height:54px;color:var(--blue)}
+.connection-time b {width:46px;height:46px;background:var(--surface)}

@@ -97,9 +97,10 @@ export class Onboarding{
  @Post('students/:id/initial-password')async initialPassword(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
   const staff=await this.staff(req,true);
   const {password}=z.object({password:z.string().min(12).max(72)}).parse(body);
-  const [student]=await this.db.query("SELECT class_id FROM users WHERE id=$1 AND role='student'",[id]);
+  const [student]=await this.db.query("SELECT class_id,roll FROM users WHERE id=$1 AND role='student'",[id]);
   if(!student)throw new NotFoundException();
   await this.security.classAccess(staff,student.class_id);
+  if(password.trim().toLowerCase()===student.roll.toLowerCase())throw new BadRequestException('Choose a password different from the roll number.');
   const encoded=await hash(password,12);
   await this.db.transaction(async q=>{
    const rows=await q("UPDATE users SET password_hash=$1 WHERE id=$2 AND class_id=$3 AND active AND activated=false RETURNING id",[encoded,id,student.class_id]);

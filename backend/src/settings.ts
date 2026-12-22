@@ -97,10 +97,14 @@ export class Settings {
  @Post('security/revoke') async revokeSignIn(@Req() req:Request,@Body() body:unknown){
   const user=await this.staff(req,true);
   if(!this.securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
-  const {sessionId}=z.object({sessionId:z.uuid()}).parse(body);
+  const {sessionId,account}=z.object({sessionId:z.uuid(),account:z.boolean().default(false)}).strict().parse(body);
   return this.db.transaction(async q=>{
-   const rows=await q('DELETE FROM sessions WHERE id=$1 RETURNING user_id',[sessionId]);
-   await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'auth.session_revoked',$3,$4)",[randomUUID(),user.id,rows[0]?.user_id||null,JSON.stringify({sessionId,revoked:rows.length})]);
+   const [target]=account?await q('SELECT id FROM users WHERE id=(SELECT user_id FROM login_events WHERE session_id=$1) FOR UPDATE',[sessionId]):[];
+   if(account&&!target)throw new BadRequestException('Unknown sign-in.');
+   if(account)await q('DELETE FROM password_tokens WHERE user_id=$1',[target.id]);
+   const rows=account?await q('DELETE FROM sessions WHERE user_id=$1 RETURNING user_id',[target.id])
+    :await q('DELETE FROM sessions WHERE id=$1 RETURNING user_id',[sessionId]);
+   await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'auth.session_revoked',$3,$4)",[randomUUID(),user.id,target?.id||rows[0]?.user_id||null,JSON.stringify({sessionId,account,revoked:rows.length})]);
    return {revoked:rows.length};
   });
  }

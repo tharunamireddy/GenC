@@ -1241,3 +1241,62 @@ dialog::backdrop {
     animation: none;
   }
 }
+
+/* Question picker and progressive hints */
+header nav {flex:1; min-width:0; margin-left:1.5vw; gap:8px}
+nav select, #sample {
+  min-width:0; padding:9px 11px; background:var(--field);
+  border:1px solid var(--border); border-radius:9px; text-overflow:ellipsis;
+}
+#topic {width:38%; max-width:215px; color:var(--blue)}
+#question {flex:1; max-width:395px}
+#sample {order:2; margin-left:auto; max-width:40%}
+#title {font-size:clamp(16px,2vw,22px)}
+#guide {
+  width:min(790px,96%); margin:clamp(20px,5vh,70px) auto;
+  background:var(--panel); padding:clamp(18px,3.5vw,38px);
+  border-radius:18px; border:1px solid var(--border);
+  box-shadow:0 12px 40px #0000000c;
+}
+.meta {display:flex; gap:12px; align-items:center; font-size:13px; font-weight:600; color:var(--dim)}
+#difficulty {border-radius:6px; background:var(--field); padding:4px 9px}
+.easy {color:var(--green)}
+.medium {color:var(--orange)}
+.hard {color:var(--red)}
+#problem {font-size:clamp(23px,3vw,32px); margin-top:14px}
+#summary,#hints li {font-size:16px; line-height:1.6}
+.example {display:grid; grid-template-columns:1fr 1fr; gap:16px; background:var(--canvas); border:1px solid var(--border); color:var(--dim); padding:16px; border-radius:10px}
+.example code {display:block; color:var(--text); margin-top:9px; font:14px/1.6 var(--mono); overflow-wrap:anywhere}
+#guide h2 {font-size:17px; margin:24px 0 12px}
+#hints {padding-left:22px}
+#hints li {padding:0 0 8px 6px}
+#hints li::marker {font-weight:bold; color:var(--blue)}
+#reveal {min-height:44px; padding:0 18px; white-space:normal}
+#review {color:var(--blue); background:var(--tint)}
+@media(max-width:850px) {
+  header .wrap {flex-wrap:wrap; height:auto; padding:8px 0}
+  header nav {order:3; flex-basis:100%; margin:0; height:auto}
+  .bar {flex-wrap:wrap; gap:8px; padding:10px 0}
+  #sample {max-width:100%; width:100%}
+}
+@media(max-width:550px) {
+  .example {grid-template-columns:1fr}
+  header nav {flex-wrap:wrap}
+  #topic,#question {width:100%; flex-basis:100%; max-width:none}
+  #edit {max-width:100%; overflow:auto}
+  #title {flex:1; min-width:0}
+  .graph>.head {font-size:12px; gap:4px}
+  #guide {width:100%}
+}
+.diagram {display:grid;place-items:center;min-width:max-content;min-height:100%}
+.diagram text {text-anchor:middle;dominant-baseline:middle;font-family:var(--mono);font-weight:600}
+.tree-seed {display:grid;justify-items:center;gap:12px;color:var(--dim)}
+.tree-seed b {padding:10px 22px;border:1px dashed var(--blue);border-radius:10px;color:var(--blue);background:var(--tint);font:16px var(--mono)}
+@media(prefers-reduced-motion:no-preference){
+  .push-cell {animation:push-cell .26s ease-out}
+  @keyframes push-cell {from {transform:translateY(-40px);opacity:0}}
+}
+.language {
+  font-weight:600; color:var(--blue); background:var(--field);
+  border:1px solid var(--border); border-radius:7px; padding:5px 10px;
+}

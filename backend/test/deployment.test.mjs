@@ -74,11 +74,11 @@ test('production rejects demo login and unverified staff sessions even with DEMO
   assert.equal(demoMode(),false);
   const staff={id:'one',role:'super_admin',session_role:'super_admin'};
   const security=new Security({query:async()=>[staff]});
-  const req={cookies:{genc_session:'test'}};
+  const req={cookies:{'__Host-genc_session':'test'}};
   await assert.rejects(()=>security.session(req),/Sign in again/);
   staff.auth_method='event';
   await assert.rejects(()=>security.session(req),/Sign in again/);
   staff.auth_method='password';
-  assert.equal((await security.session(req)).id,'one');
+  await assert.rejects(()=>security.session(req),/Sign in again from this browser/);
  }finally{process.env.NODE_ENV='test';process.env.DEMO_MODE='false';}
 });

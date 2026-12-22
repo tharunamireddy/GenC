@@ -1,5 +1,6 @@
 'use client';
 
+import {downloadFile} from '@/lib/api';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArrowDown,ArrowUp,Bell,CalendarDays,Check,Code2,Copy,Download,FileText,Plus,Search,Trash2} from 'lucide-react';
@@ -72,7 +73,7 @@ export function AnnouncementFeed({classes,items,canPublish,refresh}:{classes:Bat
      ?<p className="announcement-text" key={index}>{block.text}</p>
      :<AnnouncementCode block={block} key={index}/>)}</div>:null}
     {!!note.attachments?.length&&<div className="announcement-attachments">{note.attachments.map(file=><a key={file.id} download={file.name}
-     href={'/api/classroom/'+encodeURIComponent(note.classId)+'/announcements/'+encodeURIComponent(note.id)+'/files/'+encodeURIComponent(file.id)}>
+     onClick={downloadFile} href={'/api/classroom/'+encodeURIComponent(note.classId)+'/announcements/'+encodeURIComponent(note.id)+'/files/'+encodeURIComponent(file.id)}>
      <FileText size={18} aria-hidden="true"/><span>{file.name}</span><Download size={17} aria-label="Download"/>
     </a>)}</div>}
     <footer><CalendarDays size={15} aria-hidden="true"/>Available until {date.format(new Date(note.expiresAt))}</footer>

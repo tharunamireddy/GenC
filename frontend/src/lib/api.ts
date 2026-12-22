@@ -7,17 +7,49 @@ export function cachedValue<T>(path:string):T|null{const row=cache.get(path);ret
 export function cacheValue(path:string,value:unknown){cache.set(path,{until:Date.now()+ttl(path),value});}
 export function clearApiCache(){generation++;cache.clear();pending.clear();}
 
-export class ApiError extends Error { constructor(message:string,public status:number,public requestId?:string){super(requestId&&status>=500?message+' Request ID '+requestId:message);} }
+export class ApiError extends Error { constructor(message:string,public status:number,public requestId?:string,public retryAfter?:number){super(requestId&&status>=500?message+' Request ID '+requestId:message);} }
 export function setCsrf(value:string){if(csrf!==value)clearApiCache();csrf=value;}
-async function request<T=any>(path:string,options:RequestInit={}):Promise<T>{
+export function sessionMatches(token:string){return !!csrf&&csrf===token;}
+function expire(){
+ setCsrf('');
+ if(typeof window!=='undefined')window.dispatchEvent(new Event('genc:expired'));
+}
+async function fetchApi(path:string,options:RequestInit={}){
+ const token=csrf;
  const headers=new Headers(options.headers);
  if(options.body&&!(options.body instanceof FormData))headers.set('Content-Type','application/json');
  if(options.method && options.method!=='GET' && csrf)headers.set('x-csrf-token',csrf);
+ if(typeof window!=='undefined' && window.isSecureContext){
+  try{await (await import('./browser-proof')).signRequest('/api'+path,options.method||'GET',headers);}
+  catch{throw new ApiError('Allow site storage and use an up-to-date browser to sign in.',400);}
+ }
  let response:Response;
- try {response=await fetch(`/api${path}`,{...options,headers,credentials:'include',cache:'no-store'});}
+ try {response=await fetch(`/api${path}`,{...options,headers,credentials:'same-origin',cache:'no-store',redirect:'error'});}
  catch {throw new ApiError('We could not reach GenC. Check your connection and try again.',0);}
+ if(response.status===401&&sessionMatches(token))expire();
+ return response;
+}
+export async function downloadFile(event:{preventDefault():void;currentTarget:HTMLAnchorElement}){
+ event.preventDefault();
+ const link=event.currentTarget;
+ try{
+  const response=await fetchApi(link.pathname.slice(4));
+  if(!response.ok)throw new Error('Download failed');
+  const url=URL.createObjectURL(await response.blob());
+  const a=document.createElement('a');
+  a.download=link.download||'certificate.pdf';a.href=url;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch{window.alert('Download failed. Check your connection and sign-in.');}
+}
+async function request<T=any>(path:string,options:RequestInit={}):Promise<T>{
+ const response=await fetchApi(path,options);
  const result=await response.json().catch(()=>({message:'The service is starting. Please retry in a moment.'}));
- if(!response.ok){if(response.status===401)clearApiCache();throw new ApiError(result.message||'Something went wrong.',response.status,response.headers.get('x-request-id')||undefined);}
+ if(!response.ok){
+   if(response.status===401)clearApiCache();
+   const header=response.headers.get('retry-after')||'';
+   const retryAfter=/^\d+$/.test(header)?Number(header):Math.ceil((Date.parse(header)-Date.now())/1000);
+   throw new ApiError(result?.message||'Something went wrong.',response.status,response.headers.get('x-request-id')||undefined,Number.isFinite(retryAfter)?retryAfter:undefined);
+ }
  return result as T;
 }
 export function api<T=any>(path:string,options:RequestInit={}):Promise<T>{

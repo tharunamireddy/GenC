@@ -1,4 +1,5 @@
 'use client';
+import {ConnectionWait,useStartup} from './connection-wait';
 import {recordActivity} from '@/lib/api';
 import {pressOrigin,type RippleOrigin} from '@/lib/glass-transition';
 import {MobileWorkspaceNav} from './mobile-workspace-nav';
@@ -30,15 +31,15 @@ import {AssessmentOverview} from './assessment-overview';
 import {useLensPull} from './use-lens-pull';
 import {api,post,type User,type PortalData} from '@/lib/api';
 import {Brand,ThemeToggle,Avatar,Badge,Button,LoadingScreen,ErrorMessage,PendingSection,Modal} from './ui';
-export default function Portal({user,onLogout,initialData}:{user:User,onLogout:(origin:RippleOrigin)=>Promise<void>,initialData?:PortalData|null}){
+export default function Portal({user,onLogout}:{user:User,onLogout:(origin:RippleOrigin)=>Promise<void>}){
  const reducedMotion=useReducedMotion();
- const [data,setData]=useState<PortalData|null>(initialData??null),[error,setError]=useState(''),[section,setSection]=useState('Overview'),[search,setSearch]=useState(''),[selected,setSelected]=useState<any>(null);const student=user.role==='student';
+ const [data,setData]=useState<PortalData|null>(null),[error,setError]=useState(''),[section,setSection]=useState('Overview'),[search,setSearch]=useState(''),[selected,setSelected]=useState<any>(null);const student=user.role==='student';
  const [schedule,setSchedule]=useState<'new'|ScheduleExam|null>(null);
  const [pythonGuide,setPythonGuide]=useState<'welcome'|'navigate'|'done'|'closed'>('welcome');
  const guideEnabled=student&&user.collegeId==='svcet';
  const manageCoding=['coordinator','super_admin'].includes(user.role)&&(user.role==='super_admin'||user.permissions?.assessments!==false);
  const pull = useLensPull(section);
- useEffect(()=>{if(initialData)return;api<PortalData>('/bootstrap').then(setData).catch(e=>setError(e.message));},[initialData]);
+ const {wait,failure,retry}=useStartup<PortalData>('/bootstrap',setData);
  async function logout(event:React.MouseEvent<HTMLButtonElement>){const origin=pressOrigin(event);try{await post('/auth/logout',{});await onLogout(origin);}catch(e:any){setError(e.message);}}
  const refresh=()=>{api<PortalData>('/bootstrap').then(setData).catch(e=>setError(e.message));};
  useEffect(()=>{
@@ -52,7 +53,10 @@ export default function Portal({user,onLogout,initialData}:{user:User,onLogout:(
  const nav=student?[[LayoutDashboard,'Overview'],[BookOpen,'Practice'],[ClipboardCheck,'Assessments'],[CalendarDays,'Calendar'],[Code2,'Code studio'],[Network,'Algo'],[Bell,'Announcements'],[Medal,'Leaderboard'],[BriefcaseBusiness,'Jobs'],[GraduationCap,'Profile']]:[[LayoutDashboard,'Overview'],...(user.role==='trainer'?[[Code2,'Code studio']]:[]),[Network,'Algo'],[Users,'Classes'],...((user.role==='trainer'||user.role==='super_admin'||(user.role==='coordinator'&&user.permissions?.readiness!==false))?[[Medal,'Readiness']]:[]),...((user.role==='trainer'||manageCoding)?[[BookOpen,'Assignments']]:[]),...(['super_admin','coordinator'].includes(user.role)&&(user.role==='super_admin'||user.permissions?.onboarding!==false)?[[Users,'Onboarding']]:[]),[ClipboardCheck,'Assessments'],[CalendarDays,'Calendar'],[CalendarDays,'Attendance'],...((user.role==='super_admin'||(user.role==='coordinator'&&user.permissions?.certificates!==false))?[[GraduationCap,'Certificates']]:[]),[Bell,'Announcements'],[Medal,'Leaderboard'],...((user.role==='super_admin'||(user.role==='coordinator'&&user.permissions?.settings!==false))?[[Settings,'Settings']]:[])];
  const visibleSection=data?(canOpen(section)?section:String(nav.find(([,label])=>canOpen(String(label)))?.[1]||'Completed')):'';
  useEffect(()=>{if(visibleSection&&visibleSection!=='Completed')recordActivity(visibleSection);},[visibleSection,user.id]);
- if(!data)return error?<div className="service-error"><ErrorMessage message={error}/><Button onClick={logout}>Return to login</Button></div>:<LoadingScreen/>;
+ if(!data)return failure?<div className="service-error">
+   <ErrorMessage message={error||failure}/><Button onClick={retry}>Try again</Button>
+   <Button variant="secondary" onClick={logout}>Return to login</Button>
+ </div>:<><LoadingScreen/>{wait&&<ConnectionWait wait={wait}/>}</>;
  const currentSection=visibleSection;
  const attemptLabel=(a:any)=>{
   if(a.status==='cancelled')return 'Cancelled';

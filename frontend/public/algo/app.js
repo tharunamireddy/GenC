@@ -37,33 +37,19 @@ document
   .querySelectorAll("[data-icon]")
   .forEach((el) => el.insertAdjacentHTML("afterbegin", icon(el.dataset.icon)));
 const dialog = $("dialog"),
-  algo = $("#algo"),
   slider = $("#progress"),
   play = $("#play");
-const orders = [
-  "preorder",
-  "inorder",
-  "postorder",
-  "bfs",
-  "depth",
-  "valid",
-  "kth",
-  "lca",
-];
-algo.innerHTML = orders
-  .map((key) => `<option value="${key}">${algorithms[key][0]}</option>`)
-  .join("");
+let current, sampleIndex, language = "python";
+const languages = {python:"Python 3",java:"Java",cpp:"C++17"};
 let nums = [1, 2, 3],
   data = [5, 3, 7, 2, 4, 6, 8],
   options = { k: 3, p: 2, q: 4 };
 let mode = "loop",
-  lastSubset = "loop",
-  lastTree = "preorder",
   runs = [],
   index = 0,
   max = 0,
   timer;
-const isSubset = (key) => !orders.includes(key);
+const isSubset = (key) => ["loop","choice","compare"].includes(key);
 const at = (r, i = index) => r.steps[Math.min(i, r.steps.length - 1)];
 const escapeHTML = (s) =>
   String(s)
@@ -73,7 +59,7 @@ const escapeHTML = (s) =>
 function highlight(line) {
   return escapeHTML(line).replace(/\b(\w+)\b/g, (word, _, i, s) => {
     const cls =
-      /^(if|while|and|or|not|in|for|return|def|from|import|True|False)$/.test(
+      /^(if|while|and|or|not|in|for|return|def|from|import|True|False|None|else|elif|continue|nonlocal|class|public|private|int|boolean|bool|long|char|void|new|auto|true|false|null|nullptr|using|namespace|include|const)$/.test(
         word,
       )
         ? "kw"
@@ -94,7 +80,7 @@ function panel(r) {
       : "<b>Include / Exclude</b> · Save only leaves when i reaches the list length.";
   return `<div class="view">
  ${mode === "compare" ? '<div class="summary">' + intro + "</div>" : ""}
- <article><div class="head">${icon("code")}Python Code<button title="Copy Python code" class="copy">${icon("copy", 16)}</button></div>
+ <article><div class="head">${icon("code")}<select class="language" aria-label="Solution language">${Object.entries(languages).map(([key,name])=>'<option value="'+key+'"'+(key===language?' selected':'')+'>'+name+'</option>').join("")}</select><button title="Copy ${languages[language]} code" class="copy">${icon("copy", 16)}</button></div>
  <div class="source"><code>${r.code
    .split("\n")
    .map(
@@ -102,12 +88,12 @@ function panel(r) {
        `<div class="ln"><span class="num">${i + 1}</span>${highlight(line)}</div>`,
    )
    .join("")}</code></div>
- <div class="foot"><span>Python 3</span><span class="loc"></span></div></article>
- <article class="graph"><div class="head">${icon("tree")}${r.subset ? "Recursion" : "Binary"} Tree
+ <div class="foot"><span>${languages[language]}</span><span class="loc"></span></div></article>
+ <article class="graph"><div class="head">${icon("tree")}${r.sample ? escapeHTML(r.topic) : r.subset ? "Recursion Tree" : "Binary Tree"}
  <div class="zoom"><button title="Zoom out">${icon("minus", 15)}</button><button title="Reset zoom">100%</button><button title="Zoom in">${icon("plus", 15)}</button></div>
- <button class="expand" title="Expand or restore tree">${icon("expand", 16)}</button></div>
+ <button class="expand" title="Expand or restore visualization">${icon("expand", 16)}</button></div>
  <div class="activity"></div><div class="viewport"></div>
- <div class="legend">${Object.entries({
+ <div class="legend">${Object.entries(r.sample && !r.nodes ? diagramLegend(r) : {
    blue: "Active",
    green: "Visited",
    orange: "Returning",
@@ -121,10 +107,10 @@ function panel(r) {
  <article><div class="head">${icon("stack")}Call Stack<span class="badge"></span></div><div class="stack"></div></article></aside></div>`;
 }
 function load(key, start = 0) {
-  const sub = isSubset(key);
+  const sub = isSubset(key), item = examples[key];
   let next;
   try {
-    next = (key === "compare" ? ["loop", "choice"] : [key]).map((k) =>
+    next = item ? [sampleRun(key, sampleIndex)] : (key === "compare" ? ["loop", "choice"] : [key]).map((k) =>
       trace(k, sub ? nums : data, options),
     );
   } catch (e) {
@@ -133,16 +119,20 @@ function load(key, start = 0) {
   }
   pause();
   mode = key;
-  runs = next;
-  if (sub) lastSubset = key;
-  else lastTree = algo.value = key;
-  for (let id of ["loop", "choice", "compare", "back", "trees"]) {
-    const on = id === key || id === (sub ? "back" : "trees");
-    $("#" + id).classList.toggle("on", on);
-    $("#" + id).setAttribute("aria-pressed", on);
+  runs = next.map(run=>localizeRun(run,language));
+  for (const id of ["loop", "choice", "compare"]) {
+    $("#"+id).classList.toggle("on", id===key);
+    $("#"+id).setAttribute("aria-pressed", id===key);
   }
-  $("#title").hidden = $("#modes").hidden = !sub;
-  algo.hidden = sub;
+  $("#title").textContent = questions.get(current).title;
+  $("#modes").hidden = !sub;
+  $("#edit").hidden = !!item;
+  const sample = $("#sample");
+  sample.hidden = !item;
+  if (item) {
+    sample.replaceChildren(...item.examples.map((e,i)=>new Option("Example "+(i+1)+" · "+e.inputs.map(x=>JSON.stringify(x)).join(", "),i)));
+    sample.value = sampleIndex;
+  }
   $("#edit").innerHTML =
     "Input <code>" +
     fmt(sub ? nums : data) +
@@ -160,6 +150,13 @@ function load(key, start = 0) {
   runs.forEach((r, j) => {
     const el = (r.el = document.querySelectorAll(".view")[j]);
     r.zoom = 1;
+    el.querySelector(".language").onchange = e => {
+      language = e.target.value;
+      const zooms = runs.map(run=>run.zoom);
+      load(mode,index);
+      runs.forEach((run,i)=>{run.zoom=zooms[i];draw(run);});
+      runs[j].el.querySelector(".language").focus({preventScroll:true});
+    };
     el.querySelector(".copy").onclick = async (e) => {
       const btn = e.currentTarget;
       try {
@@ -168,7 +165,7 @@ function load(key, start = 0) {
         setTimeout(() => (btn.innerHTML = icon("copy", 16)), 1300);
       } catch {
         modal(
-          "Select and copy Python",
+          "Select and copy "+languages[language],
           "<pre>" + escapeHTML(r.code) + "</pre>",
         );
       }
@@ -218,7 +215,7 @@ function setupView(s) {
     "Define backtrack",
     "Call backtrack(0)",
   ];
-  const i = [1, 2, 3, 5].indexOf(s.line);
+  const i = [1, 2, 3, 5].indexOf(s.traceLine ?? s.line);
   const stage = i === -1 ? 4 : i;
   return `<div class="setup"><code>nums</code><div class="cells">${cells || "[]"}</div>
   <div class="milestones">${labels.map((text, j) => `<div class="${j === stage ? "here" : j < stage ? "past" : ""}"><span>${j < stage ? "✓" : j + 1}</span>${text}</div>`).join("")}</div></div>`;
@@ -287,7 +284,14 @@ function draw(r) {
     nodes = r.nodes;
   const prior = index > 0 ? at(r, index - 1) : null;
   const activity = el.querySelector(".activity");
-  activity.innerHTML = describeChange(s, prior, r);
+  if (r.sample && !nodes) return drawSample(r,s,box,activity,prior);
+  if (r.sample) activity.innerHTML = diagramCaptionHTML(r,s);
+  else activity.innerHTML = describeChange(s, prior, r);
+  if (r.sample && !s.nodeCount) {
+    const root = nodes[0];
+    box.innerHTML = '<div class="diagram"><div class="tree-seed"><b>'+escapeHTML(root.label)+'</b>Starting path</div></div>';
+    return;
+  }
   if (r.subset && !s.nodeCount) {
     box.innerHTML = setupView(s);
     return;
@@ -365,7 +369,7 @@ function draw(r) {
       paths += `<path d="M${a.x} ${a.y} C${a.x} ${mid + 9} ${n.x} ${mid - 9} ${n.x} ${n.y}" stroke="var(--${color})" fill="none" stroke-width="${hot ? 2.6 : 1.7}"/>`;
       if (edge)
         labels += `<span class="tag" style="left:${(a.x + n.x) / 2}px;top:${mid + 6}px;color:var(--${hot ? "blue" : "dim"})">${edge}</span>`;
-      if (active && s.ret !== undefined && r.key !== "kth" && r.key !== "bfs")
+      if (active && s.ret != null && r.key !== "kth" && r.key !== "bfs")
         motion = `<span class="flight" style="left:${n.x}px;top:${n.y}px;--x:${a.x}px;--y:${a.y}px">${fmt(s.ret)}</span>`;
     }
     const info =
@@ -381,12 +385,12 @@ function draw(r) {
     s.frames.at(-2).id != null
   ) {
     const a = nodes[s.frames.at(-2).id],
-      right = r.code.split("\n")[s.frames.at(-2).line - 1].includes(".right");
+      right = r.code.split("\n")[s.frames.at(-2).line - 1].includes("right");
     const x = Math.min(W - 32, Math.max(32, a.x + (right ? 46 : -46))),
       y = Math.min(H - 14, a.y + 52);
     paths += `<path d="M${a.x} ${a.y} L${x} ${y}" stroke="var(--blue)" stroke-dasharray="4 3"/>`;
     html += `<span class="tag" style="left:${x}px;top:${y}px;color:var(--blue)">None</span>`;
-    if (s.ret !== undefined)
+    if (s.ret != null)
       motion = `<span class="flight" style="left:${x}px;top:${y}px;--x:${a.x}px;--y:${a.y}px">${fmt(s.ret)}</span>`;
   }
   box.innerHTML = `<div style="width:${W * scale}px;height:${H * scale}px;overflow:hidden"><div class="map" style="width:${W}px;height:${H}px;transform:scale(${scale})"><svg width="${W}" height="${H}">${paths}</svg>${labels + html + motion}</div></div>`;
@@ -432,7 +436,7 @@ function renderRun(r) {
   if (r.key === "bfs" && vars.level)
     vars["level number"] =
       vars.res.length +
-      (s.line === 17 || s.line === 18 || s.line === 8 ? 0 : 1);
+      ([17,18,8].includes(s.traceLine ?? s.line) ? 0 : 1);
   if (r.key === "loop" && "start" in vars && !("i" in vars)) {
     const result = vars.res;
     delete vars.res;
@@ -445,12 +449,12 @@ function renderRun(r) {
       const prev = old?.vars[name],
         changed = JSON.stringify(val) !== JSON.stringify(prev);
       let delta = "";
-      if (name === "path" && prev && changed)
+      if (name === "path" && Array.isArray(prev) && changed && prev.length !== val.length)
         delta =
           '<small class="delta">' +
           (prev.length > val.length ? "− " + prev.at(-1) : "+ " + val.at(-1)) +
           "</small>";
-      return `<div class="row ${changed ? "changed" : ""} ${name === "res" || name === "return" ? "output" : ""}"><b>${name}</b>${delta}<span>${fmt(val)}</span></div>`;
+      return `<div class="row ${changed ? "changed" : ""} ${name === "res" || name === "return" ? "output" : ""}"><b>${name}</b>${delta}<span>${escapeHTML(fmt(val))}</span></div>`;
     })
     .join("");
   if (s.kind === "insert" || (s.ret !== undefined && s.frames.length === 1))
@@ -592,18 +596,13 @@ for (let [id, fn] of Object.entries({
   $("#" + id).onclick = () => go(fn());
 for (let key of ["loop", "choice", "compare"])
   $("#" + key).onclick = () => load(key);
-$("#back").onclick = () => load(lastSubset);
-$("#trees").onclick = () => load(lastTree);
-algo.onchange = () => load(algo.value);
 function modal(title, html) {
   pause();
   $("#caption").textContent = title;
   $("#content").innerHTML = html;
   dialog.showModal();
 }
-dialog.onclose = () => {
-  algo.value = lastTree;
-};
+
 $("#close").onclick = () => dialog.close();
 $("#content").onclick = (e) => {
   const btn = e.target.closest("[data-step]");
@@ -691,8 +690,8 @@ $("#quiz").onclick = () => {
     s = at(r);
   let question = "Which line runs next?",
     answer = "Line " + t.line;
-  if (t.kind === "pop" && r.subset) {
-    question = "What is path after pop()?";
+  if (t.kind === "pop" && r.subset && !r.sample) {
+    question = "What is path after removing the last item?";
     answer = fmt(t.vars.path);
   } else if (t.frames.length < s.frames.length) {
     question = "Which function resumes?";
@@ -709,25 +708,10 @@ $("#quiz").onclick = () => {
     `<p>${mode === "compare" ? (r.key === "loop" ? "For Loop · " : "Include / Exclude · ") : ""}${question}</p><details><summary>Reveal answer</summary><p><b>${answer}</b> · ${escapeHTML(t.msg)}</p><button data-step="${index + 1}">Take step</button></details>`,
   );
 };
-$("#library").onclick = () => {
-  const option = (key, name) =>
-    `<button class="entry" data-algo="${key}">${name}</button>`;
-  modal(
-    "All 10 algorithms",
-    `<b>Backtracking</b>${option("loop", "Subsets · For Loop")}${option("choice", "Subsets · Include / Exclude")}${option("compare", "Compare both methods")}<br><b>Binary trees and BSTs</b>${orders.map((k) => option(k, algorithms[k][0])).join("")}`,
-  );
-  dialog.querySelectorAll("[data-algo]").forEach(
-    (btn) =>
-      (btn.onclick = () => {
-        dialog.close();
-        load(btn.dataset.algo);
-      }),
-  );
-};
 $("#help").onclick = () =>
   modal(
     "Explore an execution",
-    `<p>Play or step through the highlighted Python line. Each snapshot shows its effects. A return shows the departing frame one last time, then the caller resumes.</p><p>Select a tree node to jump to its first visit or return. Green marks visited nodes, including saved subsets whose calls are still open. The stack shows the active call first. Hover over a frame to inspect its local values.</p><p>In the decision tree, ✓ includes a number and − skips it. Compare advances each method one event at a time. The shorter trace waits at its final return.</p><p>Change Input to try your own examples. Tree algorithms share their input. Use Predict to check your reasoning and History to revisit earlier steps.</p>`,
+    `<p>Choose a topic and question. Reveal three hints one at a time, then open the solution and choose Python, Java or C++. Switch examples to compare recorded runs, or edit the input on interactive trees and subsets.</p><p>Play or step through the highlighted line. Each snapshot shows its effects. A return shows the departing frame one last time, then the caller resumes.</p><p>Select a tree node to jump to its first visit or return. Green marks visited nodes, including saved subsets whose calls are still open. The stack shows the active call first. Hover over a frame to inspect its local values.</p><p>In the decision tree, ✓ includes a number and − skips it. Compare advances each method one event at a time. The shorter trace waits at its final return.</p><p>Change Input to try your own examples. Tree algorithms share their input. Use Predict to check your reasoning and History to revisit earlier steps.</p>`,
   );
 $("#keys").onclick = () =>
   modal(
@@ -748,7 +732,7 @@ try {
   theme(false);
 }
 document.addEventListener("keydown", (e) => {
-  if (dialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$("#guide").hidden || dialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "Escape") $(".full .expand")?.click();
   if (
     e.target.matches("input,select") ||
@@ -767,5 +751,5 @@ document.addEventListener("keydown", (e) => {
     $("#" + id).click();
   }
 });
-window.addEventListener("resize", () => runs.forEach(draw));
-load("loop");
+window.addEventListener("resize", () => { if($("#guide").hidden) runs.forEach(draw); });
+initPicker();

@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS sessions (
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS auth_method TEXT;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS id TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS sessions_public_id ON sessions(id);
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS browser_key TEXT;
+CREATE INDEX IF NOT EXISTS sessions_account ON sessions(user_id);
+CREATE TABLE IF NOT EXISTS request_nonces (nonce TEXT PRIMARY KEY, created_at TIMESTAMPTZ DEFAULT now() NOT NULL);
+CREATE INDEX IF NOT EXISTS request_nonce_age ON request_nonces(created_at);
+ALTER TABLE request_nonces ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON request_nonces FROM PUBLIC;
 CREATE TABLE IF NOT EXISTS activity_events (
  seq BIGSERIAL PRIMARY KEY, request_id UUID UNIQUE NOT NULL, created_at TIMESTAMPTZ NOT NULL,
  actor_id TEXT, role TEXT, method TEXT NOT NULL, route TEXT NOT NULL, status INT NOT NULL,
@@ -104,7 +110,7 @@ DO $protect$
 DECLARE api_role text;
 BEGIN
  FOR api_role IN SELECT rolname FROM pg_roles WHERE rolname IN ('anon','authenticated') LOOP
-  EXECUTE format('REVOKE ALL ON activity_events, login_events, audit, staff_mfa_state FROM %I',api_role);
+  EXECUTE format('REVOKE ALL ON request_nonces, sessions, users, password_tokens, mail_queue, documents, attempts, activity_events, login_events, audit, staff_mfa_state FROM %I',api_role);
   EXECUTE format('REVOKE ALL ON SEQUENCE activity_events_seq_seq FROM %I',api_role);
  END LOOP;
 END $protect$;
