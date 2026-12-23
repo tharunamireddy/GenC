@@ -10,6 +10,7 @@ import './announcements.css';
 import './accordion.css';
 import './mobile-navigation.css';
 import './attendance.css';
+import './admin-motion.css';
 export const metadata:Metadata={
   title:siteTitle,
   description:siteDescription,

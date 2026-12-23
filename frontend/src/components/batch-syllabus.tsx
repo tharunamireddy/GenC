@@ -27,5 +27,5 @@ function OutlineEditor({batch,editable}:{batch:string;editable:boolean}){
  return <>{error&&<ErrorMessage message={error}/>}
  {outline&&draft===null&&<><ol>{outline.topics.map((t,i)=><li key={i}>{t}</li>)}</ol>{editable&&<Button variant="secondary" onClick={()=>setDraft(outline.topics.join('\n'))}>Edit syllabus</Button>}</>}
  {draft!==null&&<form className="coding-settings" onSubmit={e=>{e.preventDefault();void save();}}><label>Topics in teaching order (one per line)<textarea required rows={7} value={draft} onChange={e=>setDraft(e.target.value)}/></label><div><Button type="submit" disabled={busy}>Save syllabus</Button> <Button variant="ghost" disabled={busy} onClick={()=>setDraft(null)}>Cancel</Button></div></form>}
- {!outline&&!error&&<p>Loading syllabus…</p>}</>;
+ {!outline&&!error&&<p className="spectrum" role="status">Loading syllabus…</p>}</>;
 }

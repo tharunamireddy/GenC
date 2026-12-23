@@ -66,7 +66,7 @@ function Report({batch}:{batch:string}){
  <label>Order <select aria-label="Sort order" value={ascending?'asc':'desc'} onChange={e=>setAscending(e.target.value==='asc')}><option value="desc">Highest first</option><option value="asc">Lowest first</option></select></label>
  <Button variant="secondary" disabled={!visible.length} onClick={()=>downloadReport(batch,visible)}>Download CSV</Button></div>
  {error&&<ErrorMessage message={error}/>}
- {!rows&&!error&&<p role="status">Loading batch summary…</p>}
+ {!rows&&!error&&<p role="status" className="spectrum">Loading batch summary…</p>}
  {rows&&<><p>{rows.length} active learners · {rows.filter(r=>r.graded>0).length} with graded assessments</p>
  <p className="muted">Attendance includes present and late marks. Overall practice points include completed practice challenges and trainer assignments.</p>
  <div className="table-wrap"><table><thead><tr><th>Learner</th><th>Attendance</th><th>Assessment average</th><th>Overall practice points</th><th>Practice challenges completed</th><th>Trainer assignments completed</th></tr></thead><tbody>

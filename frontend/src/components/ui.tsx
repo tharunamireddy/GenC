@@ -42,7 +42,7 @@ export function Button({children,onClick,variant='primary',disabled=false,type='
 export function Badge({children,tone='blue'}:{children:ReactNode,tone?:string}){return <span className={`badge ${tone}`}>{children}</span>}
 export function Avatar({name,size='normal'}:{name:string,size?:string}){const letters=name.split(' ').map(n=>n[0]).slice(0,2).join('');return <span className={`avatar ${size}`} aria-label={name}>{letters}</span>}
 export function Skeleton({className=''}:{className?:string}){return <div className={`skeleton ${className}`} aria-hidden="true"/>}
-export function LoadingScreen(){return <div className="loading-screen"><Brand/><div className="loading-grid"><Skeleton className="loading-heading"/><Skeleton/><Skeleton/><Skeleton/></div><p>Getting your workspace ready</p></div>}
+export function LoadingScreen(){return <div className="loading-screen"><Brand/><div className="loading-grid"><Skeleton className="loading-heading"/><Skeleton/><Skeleton/><Skeleton/></div><p role="status" className="spectrum">Getting your workspace ready</p></div>}
 export function ErrorMessage({message}:{message:string}){return <div className="error-message" role="alert">{message}</div>}
 export function Modal({title,children,onClose,examMode=false,className=''}:{title:string,children:ReactNode,onClose:()=>void,examMode?:boolean,className?:string}){
  const close=useRef(onClose),dialog=useRef<HTMLDivElement>(null);close.current=onClose;

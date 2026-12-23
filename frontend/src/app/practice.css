@@ -31,3 +31,55 @@
 .lab-topics .lab-scoring{margin-top:12px;padding:12px 10px}.lab-topics .lab-scoring>svg{display:none}.lab-topics .lab-scoring small{font-size:10px}.lab-challenges{scroll-margin-top:108px;min-width:0}
 .lab-topic-picker{display:none}
 @media(max-width:800px){.lab-topics nav{display:none}.lab-topic-picker{display:flex;flex-direction:column;gap:8px;font-size:12px;font-weight:600;color:var(--muted)}.lab-topic-picker select{width:100%;min-height:48px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}.lab-topics{margin-bottom:20px}.lab-challenges{scroll-margin-top:90px}}
+
+/* Practice cards carry static ink. Only the opened challenge presses the seal. */
+.challenge-meta{flex-wrap:wrap}
+.imprint-link{display:inline-flex;text-decoration:none}
+.imprint-link:hover{text-decoration:underline}
+.practice-imprint{
+ --ink-stamp:#453290;--paper:#f4f1ff;
+ position:relative;display:inline-flex;align-items:center;gap:6px;isolation:isolate;
+ font:700 12px/1.35 var(--font-sans,system-ui);letter-spacing:.01em;
+ border:1.5px solid currentColor;border-radius:7px;background:var(--paper);color:var(--ink-stamp);
+ padding:5px 9px;box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 3px color-mix(in srgb,currentColor 22%,transparent)
+}
+.practice-imprint>span{display:grid;place-items:center;flex:none}
+.practice-imprint svg{width:16px;height:16px;stroke-width:2.4}
+.practice-imprint[data-brand=Google]{--ink-stamp:#1753b9;--paper:#f3f8ff}
+.practice-imprint[data-brand=Google] svg{border-bottom:3px solid transparent;border-image:linear-gradient(90deg,#4285f4 25%,#ea4335 25% 50%,#fbbc04 50% 75%,#34a853 75%) 1}
+.practice-imprint[data-brand=Microsoft]{--ink-stamp:#184960;--paper:#f0faff}
+.window-mark{width:6px;height:6px;margin:0 7px 7px 0;background:#f25022;box-shadow:7px 0 #7fba00,0 7px #00a4ef,7px 7px #ffb900}
+.practice-imprint[data-brand=NVIDIA]{--ink-stamp:#b0ef48;--paper:#17220e}
+.practice-imprint[data-brand=Meta]{--ink-stamp:#0649c8;--paper:#edf6ff}
+.practice-imprint[data-brand=Facebook]{--ink-stamp:white;--paper:#1856bb}
+.practice-imprint[data-brand=LeetCode]{--ink-stamp:#ffc053;--paper:#28221f}
+.press-imprint{transform:rotate(-3deg);font-size:13px;padding:7px 11px}
+@media(prefers-reduced-motion:no-preference){
+ .press-imprint{animation:press-seal .63s .17s both}
+ .press-imprint:after{content:'';position:absolute;inset:-2px;border:2px solid currentColor;border-radius:inherit;pointer-events:none;animation:seal-impact .4s .46s both}
+}
+@keyframes press-seal{
+ 0%{opacity:0;transform:translateY(-18px) scale(1.85) rotate(-15deg);filter:blur(3px)}
+ 38%{opacity:1;transform:translateY(-5px) scale(1.35) rotate(-7deg);filter:drop-shadow(0 10px 5px #1113)}
+ 49%{transform:scale(1.05,.79) rotate(-3deg);filter:none}
+ 66%{transform:scale(.98,1.08) rotate(-3deg)}
+ 100%{transform:rotate(-3deg)}
+}
+@keyframes seal-impact{0%{opacity:0}12%{opacity:.65}100%{opacity:0;transform:scale(1.24,1.55)}}
+
+.sample-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sample-actions button{background:var(--blue-soft);color:var(--blue);font-size:12px;border:1px solid var(--line);border-radius:8px;padding:7px 11px;font-weight:600}
+.sample-actions button:hover{border-color:currentColor}
+.challenge-example .sample-actions h4{margin:0;font-size:13px}
+.challenge-example pre{white-space:pre;overflow:auto}
+.challenge-explanation ol{margin:10px 0 0;padding-left:21px;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.challenge-explanation li+li{margin-top:7px}
+.challenge-explanation li::marker{color:var(--blue);font-weight:700}
+.sample-visual{overflow:auto;max-width:100%;margin:9px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:12px;color:var(--ink)}
+.sample-visual>div+div{margin-top:9px}
+.sample-visual small{font-size:11px;color:var(--muted)}
+.sample-visual svg{display:block;width:100%;max-width:320px;height:auto;margin:auto;font:12px monospace}
+.sample-cells{display:flex;gap:4px;margin-top:5px;width:max-content;align-items:center}
+.sample-cells>div{display:grid;text-align:center;gap:3px;min-width:30px}
+.sample-cells b{padding:6px 4px;background:var(--surface);border:1px solid var(--line);border-radius:6px;font:600 13px monospace}
+.sample-cells .matched{border-color:var(--blue);background:var(--blue-soft);color:var(--blue);box-shadow:inset 0 -2px currentColor}

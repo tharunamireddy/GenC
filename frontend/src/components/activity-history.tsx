@@ -17,10 +17,10 @@ export function ActivityHistory(){
   }catch(e){setError((e as Error).message);}
   finally{setBusy(false);}
  }
- return <details>
+ return <details open>
   <summary>Activity history</summary>
   <p>Search up to seven days of requests. Browser reports are unverified. A successful request does not confirm a passing score.</p>
-  <form className="form-stack" onSubmit={e=>{
+  <form className="desk-filters" onSubmit={e=>{
    e.preventDefault();
    const fields=new FormData(e.currentTarget),criteria:Record<string,string>={};
    fields.forEach((v,k)=>{if(String(v).trim())criteria[k]=String(v).trim();});

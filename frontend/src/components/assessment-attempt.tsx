@@ -241,7 +241,7 @@ function AttemptDialog({exam,userId,onClose}:AttemptProps) {
  }
  return <Modal examMode={!!active} title={exam.title} onClose={()=>void close()}>
   {error&&<ErrorMessage message={error}/>}
-  {!loaded&&(!error?<p>Loading assessment…</p>:<Button onClick={()=>void read().catch(e=>setError(e.message))}>Retry</Button>)}
+  {!loaded&&(!error?<p className="spectrum" role="status">Loading assessment…</p>:<Button onClick={()=>void read().catch(e=>setError(e.message))}>Retry</Button>)}
   {loaded&&!inside&&!attempt?.submittedAt&&<section className="assess-brief"><p>{exam.description}</p><p className="assess-meta"><Clock size={16}/>{exam.questions.length} questions · {exam.duration} minutes</p>
    {(available||attempt)?<><h3 className="assess-meta"><Maximize size={17}/>{attempt?.entries?'Assessment interrupted':'Before you begin'}</h3>
     <p>Enable Do Not Disturb or Focus in your device settings. Leaving fullscreen, switching tabs or moving to another window interrupts your attempt. You may return once. A second exit submits your answers.</p>

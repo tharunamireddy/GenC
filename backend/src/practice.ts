@@ -124,6 +124,7 @@ export class Practice {
    const date=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
    const activity:{date:string;count:number}[]=progress.activity||[];
    const today=activity.find(a=>a.date===date);
+   const firstSolveToday=!today?.count;
    if(today)today.count++;else activity.push({date,count:1});
    const activeDates=new Set(activity.filter(a=>a.count>0).map(a=>a.date));
    let streak=0;
@@ -131,7 +132,7 @@ export class Practice {
    const updated={...progress,[field]:[...completed,id],practiceScore:(progress.practiceScore||0)+item.data.points,streak,activity:activity.slice(-365),...(!productionCoding&&!choice&&(body as any).browserResult?{practiceVerification:'browser'}:{})};
    await q('UPDATE documents SET data=$2,updated_at=now() WHERE id=$1',[row.id,JSON.stringify(updated)]);
    await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'practice.credit',$3,$4)",[randomUUID(),user.id,id,JSON.stringify({classId:item.class_id,points:item.data.points,method:choice?'mcq':productionCoding||!(body as any).browserResult?'runner':'browser'})]);
-   return {passed,total,awarded:item.data.points,complete:true};
+   return {passed,total,awarded:item.data.points,complete:true,firstSolveToday,streak};
   });
  }
 }

@@ -22,7 +22,7 @@ export class PracticeLibrary {
   for(const item of items){
    const isCoding=type==='coding';
    const key=isCoding?item.topic+':'+item.group:item.poolId;
-   if(!groups.has(key))groups.set(key,{id:isCoding?item.group:item.poolId,topic:item.topic,title:isCoding?item.groupTitle:item.title,description:isCoding?(item.summary||(item.prompt||item.title).split(' Read from standard input')[0]):'',difficulty:item.difficulty,points:item.points,company:item.company,collection:item.collection,variants:[]});
+   if(!groups.has(key))groups.set(key,{id:isCoding?item.group:item.poolId,topic:item.collection==='codevita'?'TCS CodeVita':item.topic,subtopic:item.collection==='codevita'?item.topic.replace(/^CodeVita · /,''):undefined,practiceTheme:item.practiceTheme,title:isCoding?item.groupTitle:item.title,description:isCoding?(item.summary||(item.prompt||item.title).split(' Read from standard input')[0]):'',difficulty:item.difficulty,points:item.points,company:item.company,collection:item.collection,variants:[]});
    groups.get(key).variants.push({id:item.poolId,number:isCoding?item.variant:1,title:item.title,solved:completed.includes(item.poolId)});
   }
   return {type,language:items[0]?.language||null,course:batch.data.course,score:row?.data.practiceScore||0,solved:items.filter(q=>completed.includes(q.poolId)).length,total:items.length,cursor:items.some(q=>q.poolId===track?.cursor)?track.cursor:items.find(q=>!completed.includes(q.poolId))?.poolId||items[0]?.poolId||null,groups:[...groups.values()]};

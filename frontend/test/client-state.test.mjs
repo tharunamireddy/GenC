@@ -32,3 +32,20 @@ test('directory filters by assigned class independently of branch and combines w
  assert.deepEqual(filterStudents(rows,'b','ra03'),[]);
  assert.deepEqual(filterStudents(rows,'empty',''),[]);
 });
+test('practice award only animates new credit, once per learner every five minutes',async()=>{
+ const {celebrate}=await moduleFor('practice-award.ts');
+ const pass={complete:true,awarded:50};
+ for(const result of [{...pass,complete:false},{...pass,unverified:true},{...pass,awarded:0}])assert.equal(celebrate('a',result,500),false);
+ assert.equal(celebrate('a',pass,500),true);
+ assert.equal(celebrate('a',pass,300499),false);
+ assert.equal(celebrate('b',pass,300499),true);
+ assert.equal(celebrate('a',pass,300500),true);
+});
+test('security search combines network, identity and session filters',async()=>{
+ const {filterSessions}=await moduleFor('session-filter.ts');
+ const a={name:'Example',session_id:'test-A',roll:'ABC1',reported_ip:'192.0.2.1',active:true,suspicious:false};
+ const b={...a,roll:'ABC2',session_id:'test-B',active:false,suspicious:true};
+ assert.deepEqual(filterSessions([a,b],' abc1 ','active'),[a]);
+ assert.deepEqual(filterSessions([a,b],'192.0.2.1','review'),[b]);
+ assert.deepEqual(filterSessions([a,b],'test-a','ended'),[]);
+});

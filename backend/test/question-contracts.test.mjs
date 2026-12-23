@@ -23,3 +23,20 @@ test('generated inputs obey exact scalar arity, array counts and domain constrai
  const add=expandedCodingQuestions.find(q=>q.poolId==='coding-v2-python-arithmetic-1');assert.equal(add.inputArity,2);assert.equal(add.samples[0].input,'4 3');assert.equal(add.samples[0].output,'7');
  const square=expandedCodingQuestions.find(q=>q.poolId==='coding-v2-python-squares-1');assert.equal(square.inputArity,1);assert.equal(square.samples[0].input,'4');
 });
+
+test('worked examples have valid diagrams and identical fixtures in each language',()=>{
+ const coding=poolQuestions.filter(q=>q.type==='coding');
+ const catalog=new Map(coding.map(q=>[q.poolId,q]));
+ for(const q of coding){
+  const reference=catalog.get(q.poolId.replace(/-(java|javascript)-/,'-python-'));
+  assert.deepEqual(q.samples,reference.samples,q.poolId);
+  assert.deepEqual(q.tests,reference.tests,q.poolId);
+  for(const sample of q.samples){
+   assert.doesNotMatch(sample.explanation,/undefined|NaN|placeholder/,q.poolId);
+   for(const row of sample.diagram||[]){
+    assert.ok(row.cells.every(x=>typeof x==='string'||Number.isFinite(x)),q.poolId);
+    for(const i of [...(row.active||[]),...(row.edges||[]).flat()])assert.ok(Number.isInteger(i)&&i>=0&&i<row.cells.length,q.poolId);
+   }
+  }
+ }
+});

@@ -1,3 +1,4 @@
+import {interviewQuestions} from './interview-practice';
 import {codevitaQuestions} from './codevita-curriculum';
 import {expandedCodingQuestions} from './coding-curriculum';
 import {Inject,Injectable} from '@nestjs/common';
@@ -128,7 +129,7 @@ for(const language of ['java','python','javascript'])foundationQuestions(languag
 const codingVariants:[string,string,string,string,string,string[][]][]=[
  ['Total price','Read unit price p and quantity q as integers. Print p multiplied by q.','7 4','28','0 ≤ p, q ≤ 1000000',[['0 5','0'],['12 3','36']]],
  ['Divisible by three','Read an integer n. Print Yes if divisible by 3, otherwise No.','12','Yes','−1000000 ≤ n ≤ 1000000',[['10','No'],['0','Yes'],['-9','Yes']]],
- ['Smallest of three','Read three integers and print their minimum.','4 12 9','4','Each integer is within ±1000000',[['-1 -5 -2','-5'],['3 3 3','3']]],
+ ['Smallest of three','Read three space-separated integers. Print the minimum value once.','4 12 9','4','Each integer is within ±1000000',[['-1 -5 -2','-5'],['3 3 3','3']]],
  ['Sum of even numbers','Read a positive integer n. Print the sum of even integers from 1 through n.','7','12','1 ≤ n ≤ 1000000',[['1','0'],['2','2'],['10','30']]],
  ['Reverse word order','Read a nonempty line of single-space-separated words. Print the words in reverse order, separated by one space.','learn with GenC','GenC with learn','At most 10000 characters',[['one','one'],['a b c','c b a']]],
  ['Count consonants','Read a line of English letters and spaces. Print the number of consonants, ignoring case.','Hello World','7','At most 10000 characters',[['AEIOU','0'],['rhythm','6'],['B b','2']]],
@@ -158,7 +159,26 @@ for(const original of [...poolQuestions].filter(q=>q.type==='coding')){
  const [title,prompt,input,output,constraints,tests]=codingVariants[original.legacyOrder-1];
  poolQuestions.push({...original,poolId:original.poolId+'-variant-2',legacyOrder:undefined,variant:2,title,prompt,constraints,inputFormat:prompt.split('. ')[0]+'.',outputFormat:prompt.split('. ').slice(1).join('. ')||'Print only the requested result on one line.',samples:[{input,output,explanation:variantExplanation[original.legacyOrder-1]},{input:variantExamples[original.legacyOrder-1][0],output:variantExamples[original.legacyOrder-1][1],explanation:variantExamples[original.legacyOrder-1][2]}],tests:tests.map(([input,output])=>({input,output}))});
 }
-poolQuestions.push(...expandedCodingQuestions,...codevitaQuestions);
+// Older class-path exercises share these examples with the assessment pool.
+const foundationSteps=[
+ ['Add the two signed integers, keeping the sign of each operand.','Multiply the unit price by the quantity.'],
+ ['Divide by 2. A zero remainder means Even, otherwise the number is Odd.','Divide by 3 and check whether the remainder is zero.'],
+ ['Compare the first two numbers, then compare the larger one with the third.','Compare the first two numbers, then compare the smaller one with the third.'],
+ ['Include both endpoints, starting at 1 and ending at n.','Start at 2 and increase by 2 without exceeding n.'],
+ ['Start at the final character and move left one character at a time. Keep spaces.','Split at spaces and visit whole words from last to first.'],
+ ['Check each letter against a, e, i, o and u, ignoring case. Skip spaces.','Skip vowels and spaces. Count every remaining letter, even repeated ones.'],
+ ['Compare the outer letters, then move inward until the middle or a mismatch.','Convert both sides to the same case before comparing opposite positions.'],
+ ['Skip the length header. Initialize the maximum with the first element, even if it is negative.','Skip the length header. Replace the current minimum only when a smaller value appears.'],
+ ['Skip the length header. Remember which values have appeared and keep the first copy of each.','Skip the length header. Build a set and count its entries.'],
+ ['Read the target from the last line. Search the sorted middle line, continuing left on a match. Indices begin at 0.','Scan the second line from index 0. Stop when you first see the target from the last line.'],
+ ['Track unmatched openings. A closing bracket requires an earlier opening and nothing can remain at the end.','Push opening brackets. Each closing bracket must match the most recent unmatched opening.'],
+ ['Count the letters, then scan from left to right for the first count of one.','Count the letters, then scan from right to left for the first count of one.']
+];
+for(const item of poolQuestions.filter(q=>q.type==='coding')){
+ const step=foundationSteps[Number(item.group.split('-')[1])-1][item.variant-1];
+ item.samples=item.samples.map((s:{input:string;output:string;explanation:string})=>({...s,explanation:[step,s.explanation,'Print '+s.output+'.'].join('\n')}));
+}
+poolQuestions.push(...expandedCodingQuestions,...codevitaQuestions,...interviewQuestions);
 export function questionsForCourse(course:string){
  const selected=poolQuestions.filter(q=>!q.curriculum&&q.courses.includes(course));
  const topicOrder=[...new Set(selected.map(q=>q.topic))];

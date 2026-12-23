@@ -37,8 +37,11 @@ test('practice navigation, scoring and assessment pool access',async t=>{
  await t.test('correct MCQs award points once even with concurrent retries; wrong answers award none',async()=>{
   const item=await db.doc(path.cursor),answer=item.data.answer,route='/practice/'+path.cursor+'/submit';
   assert.equal((await request(route,student,{choice:(answer+1)%item.data.options.length})).data.awarded,0);
+  const yesterday=new Date(Date.now()-86400000).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+  await db.query("UPDATE documents SET data=jsonb_set(data,'{activity}',$1::jsonb) WHERE id='progress-student-1'",[JSON.stringify([{date:yesterday,count:1}])]);
   const results=await Promise.all([request(route,student,{choice:answer}),request(route,student,{choice:answer})]);
   assert.deepEqual(results.map(r=>r.data.awarded).sort((a,b)=>a-b),[0,item.data.points]);
+  assert.deepEqual(results.filter(r=>r.data.firstSolveToday).map(r=>r.data.streak),[2]);
   const reloaded=(await request('/practice/path',student)).data;
   assert.equal(reloaded.practiceScore,initial.practiceScore+item.data.points);assert.equal(reloaded.cursor,path.cursor);assert.ok(reloaded.completed.includes(path.cursor));path=reloaded;
  });

@@ -114,7 +114,7 @@ export class Settings {
   const user=await this.staff(req),classes=await this.security.classes(user);
   const mail=await this.mail.summary();
   const allowed=await this.db.query("SELECT email FROM users WHERE class_id=ANY($1::text[])",[classes.map(c=>c.id)]);
-  return {securityReviewAvailable:this.securityOwner(user),classes:classes.map(c=>({id:c.id,name:c.data.name,trainerIds:c.data.trainerIds||[],revision:c.data.staffRevision||0,endDate:c.data.endDate,accessPolicy:c.data.accessPolicy||'inherit',modules:c.data.modules||[],completedAt:c.data.completedAt,accessRevision:c.data.accessRevision||0})),
+  return {securityReviewAvailable:this.securityOwner(user),classes:classes.map(c=>({id:c.id,college:c.college_id,name:c.data.name,trainerIds:c.data.trainerIds||[],revision:c.data.staffRevision||0,endDate:c.data.endDate,accessPolicy:c.data.accessPolicy||'inherit',modules:c.data.modules||[],completedAt:c.data.completedAt,accessRevision:c.data.accessRevision||0})),
    trainers:await this.db.query("SELECT id,name,email,activated FROM users WHERE role='trainer' AND active ORDER BY name"),
    coordinators:user.role==='super_admin'?await this.db.query("SELECT id,name,permissions FROM users WHERE role='coordinator' ORDER BY name"):[],
    modules,mail:{...mail,queue:user.role==='super_admin'?mail.queue:mail.queue.filter(m=>allowed.some(a=>a.email===m.recipient))}};

@@ -75,7 +75,42 @@ codevitaFamilies.push(
  ['Total distance','Print the sum of rounded leg distances with exactly two decimals.',s=>total(beetleLegs(s)).toFixed(2)],['Leg distances','Print rounded leg distances in order, space-separated, each with two decimals.',s=>beetleLegs(s).map(x=>x.toFixed(2)).join(' ')],['Longest leg','Print the largest rounded leg distance with two decimals.',s=>Math.max(...beetleLegs(s)).toFixed(2)],['Shortest leg','Print the smallest rounded leg distance with two decimals.',s=>Math.min(...beetleLegs(s)).toFixed(2)],['Cumulative distance','After each leg, print the running total of rounded leg distances, space-separated with two decimals.',s=>{let t=0;return beetleLegs(s).map(x=>(t+=x).toFixed(2)).join(' ');}],['Longest-leg positions','List one-based positions of legs attaining the largest rounded distance.',s=>{const a=beetleLegs(s),m=Math.max(...a);return line(a.flatMap((x,i)=>x===m?[i+1]:[]));}]]}
 );
 
-function explain(f:Family,input:string,output:string){
+function cvDiagram(id:string,input:string){
+ const [n,m,...rest]=nums(input);
+ switch(id){
+  case 'cave-paths':return Array.from({length:n},(_,r)=>({label:'Row '+(r+1)+' · unrestricted routes',cells:Array.from({length:m},(_,c)=>paths(r+1,c+1))}));
+  case 'constellation':return input.split('\n').slice(1).map((row,i)=>({label:'Sky row '+(i+1),cells:[...row],active:[...row].flatMap((c,j)=>c==='*'?[j]:[])}));
+  case 'minimum-gifts':return [{label:'Ratings',cells:nums(input).slice(1)},{label:'Gifts',cells:gifts(input)}];
+  case 'minimize-sum':return [{label:'Before',cells:rest},{label:'After halving',cells:halve(input)}];
+  case 'nearby-elements':return [{label:'Values',cells:rest},{label:'Neighbor counts',cells:near(input)}];
+  case 'rock-ranges':return rock(input).map((cells,i)=>({label:'Query '+(i+1)+' · '+rest[n+2*i]+' to '+rest[n+2*i+1],cells}));
+  case 'prime-prefix':return [{label:'Prime sums highlighted',cells:prefixes(input),active:prefixes(input).flatMap((x,i)=>prime(x)?[i]:[])}];
+  case 'good-string':return [{label:'Original',cells:[...input.split('\n')[1]]},{label:'Converted',cells:[...good(input).result]},{label:'Cost',cells:good(input).costs}];
+  case 'critical-planets':return [{label:'Connections · bridges highlighted',cells:Array.from({length:m},(_,i)=>i),edges:graph(input).edges,bridges:bridges(input)}];
+  case 'railway':return [{label:'Event times',cells:occupancy(input).map(t=>t[0])},{label:'Platforms in use',cells:occupancy(input).map(t=>t[1])}];
+ }
+}
+const methods:Record<string,string>={
+ 'prime-prefix':'Start with 2 + 3. Keep adding the next prime and stop before the sum exceeds the limit. A sum of primes can itself be composite.',
+ 'rock-ranges':'For each query, keep both endpoints and count duplicate sizes separately. Start again from the original samples for the next query.',
+ 'cave-paths':'Write 1 at the start. At each other cell, add the counts above and to the left. A missing neighbor contributes zero. The grid shows routes before any extra restrictions.',
+ 'prime-hours':'Divide the hours into equal blocks. Compare the same position in every block and reject that position if any hour is composite or 1.',
+ 'minimum-gifts':'Give everyone one gift. Scan left to right to reward increases, then right to left to handle decreases. Keep the larger requirement at each position.',
+ 'minimize-sum':'Each halving saves the most when applied to a largest remaining value. Round down, then compare the updated values again.',
+ railway:'Add each duration to its arrival time. Count arrivals before freeing platforms at the same time.',
+ 'nearby-elements':'For each index compare every other index with it. Keep a neighbor when the absolute difference is at most K.',
+ 'critical-planets':'Check whether the endpoints still have another path between them after removing an edge. If they do, that edge is safe.',
+ 'string-pair':'Spell each number, count its vowels and add those counts. Look for two original values whose sum equals that total.',
+ 'zero-count':'Place the ones as dividers. Include the gaps at both ends, then spread the zeros as evenly as possible to minimize the largest gap.',
+ 'square-free':'List the divisors of N except 1. Cross out every divisor containing a repeated prime factor.',
+ constellation:'Read columns from left to right. Skip blank columns, preserve separators and compare each three-column block with the glyph key.',
+ 'custom-alphabet':'Give each letter its position in the supplied alphabet. Sort the letters of the second line by those positions, keeping duplicates.',
+ 'good-string':'For a tie, compare candidates with the previous replacement. Measure a tied choice from that replacement, so a changed letter can cost zero.',
+ 'rice-matching':'Connect each buyer only to bags meeting both requirements. Each sale consumes one bag and one buyer.',
+ 'diet-plan':'Track the three remaining allowances separately. Subtract all three costs together whenever a food unit fits.',
+ beetle:'Split the trip at each intermediate point. Calculate each leg on the permitted faces and round each leg before combining distances.'
+};
+function explain(f:Family,input:string,output:string,vi:number){
  let trace='';
  switch(f.id){
  case 'prime-prefix':trace=`Retained prime-prefix sums are ${line(prefixes(input))}; the prime ones are ${line(prefixes(input).filter(prime))}.`;break;
@@ -97,7 +132,8 @@ function explain(f:Family,input:string,output:string){
  case 'diet-plan':{const r=diet(input);trace=`After ${r.rounds} rounds the food unit counts are [${r.counts.join(', ')}] and remaining P/C/F allowances are [${r.remaining.join(', ')}].`;break;}
  case 'beetle':trace=`Rounded surface-leg distances are ${beetleLegs(input).map(x=>x.toFixed(2)).join(', ')}.`;break;
  }
- return `${trace} The requested output is:\n${output}`;
+ const step=f.id==='cave-paths'?['Read the bottom-right cell.','Fix the first downward move. Count routes starting in row 2, or zero if row 2 does not exist.','Fix the first rightward move. Count routes starting in column 2, or zero if it does not exist.','Only the route that goes right all the way before descending can visit this corner.','Subtract the one route through the upper-right corner from the unrestricted total.','Read each row from left to right.'][vi]:f.variants[vi][1];
+ return [methods[f.id],trace,step+' The result is '+(output.includes('\n')?'shown above, one row per line.':output+'.')].join('\n');
 }
 // Keep a topic contiguous so Next challenge reaches Next topic only at its end.
 const codevitaTopics=[...new Set(codevitaFamilies.map(f=>f.topic))];
@@ -105,5 +141,5 @@ codevitaFamilies.sort((a,b)=>codevitaTopics.indexOf(a.topic)-codevitaTopics.inde
 export const codevitaQuestions=codevitaFamilies.flatMap((f,fi)=>['python','java','javascript'].flatMap(language=>f.variants.map(([name,request,solve],vi)=>{
  const pairs=f.inputs.map(input=>({input,output:String(solve(input))}));
  return {poolId:`coding-v2-${language}-cv-${f.id}-${vi+1}`,curriculum:'coding-v2',collection:'codevita',type:'coding',title:vi===0?f.title:`${f.title}: ${name}`,topic:`CodeVita · ${f.topic}`,group:'cv-'+f.id,groupTitle:f.title,summary:f.rule.split('. ')[0].replace(/\.$/,'')+'.',variant:vi+1,difficulty:f.difficulty,points:f.difficulty==='Easy'?50:f.difficulty==='Medium'?75:100,language,
- prompt:`${f.rule}\n\n${request}\n\n${vi===0?'GenC adaptation with the explicit practice limits below.':'GenC original similar exercise; not a claimed past contest question.'} Read standard input and print only the requested result.`,inputFormat:f.format,outputFormat:request+' Do not print labels.',constraints:f.constraints,starterCode:'',samples:pairs.slice(0,2).map(p=>({...p,explanation:explain(f,p.input,p.output)})),tests:pairs.slice(2),version:1,courses:Object.keys(courseLanguage).filter(c=>courseLanguage[c]===language),source:vi===0?'GenC adaptation of a reported CodeVita problem':'GenC original similar exercise',reportedYear:f.year,company:{name:vi===0?'TCS CodeVita · adapted':'CodeVita practice · GenC',sourceUrl:`https://www.codechef.com/practice/course/tcs-interview-questions/CODEVITA${f.year}/problems/${f.code}`},pathOrder:10000+fi*6+vi};
+ prompt:`${f.rule}\n\n${request}\n\n${vi===0?'GenC adaptation with the explicit practice limits below.':'GenC original similar exercise; not a claimed past contest question.'} Read standard input and print only the requested result.`,inputFormat:f.format,outputFormat:request+(f.id==='rock-ranges'?' Print one result per line in query order.':'')+' Do not print labels.',constraints:f.constraints,starterCode:'',samples:pairs.slice(0,2).map(p=>({...p,diagram:cvDiagram(f.id,p.input),explanation:explain(f,p.input,p.output,vi)})),tests:pairs.slice(2),version:1,courses:Object.keys(courseLanguage).filter(c=>courseLanguage[c]===language),source:vi===0?'GenC adaptation of a reported CodeVita problem':'GenC original similar exercise',reportedYear:f.year,company:{name:vi===0?'TCS CodeVita · adapted':'CodeVita practice · GenC',sourceUrl:`https://www.codechef.com/practice/course/tcs-interview-questions/CODEVITA${f.year}/problems/${f.code}`},pathOrder:10000+fi*6+vi};
 })));
