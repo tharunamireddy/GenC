@@ -78,7 +78,9 @@ export class Security {
   if(req&&u?.active)loginTargets.set(req,u.id);
   if(!u || !u.active || !(await compare(password,u.password_hash))) throw new UnauthorizedException('The email/roll number or password is incorrect.');
 
-  if(deployed()&&u.role==='student'&&password.trim().toLowerCase()===u.roll.toLowerCase())
+  // Temporary compatibility for activated roster imports only. The stored hash must match above.
+  const legacyRoster=u.activated && ['srmist-ramapuram','svcet'].includes(u.college_id);
+  if(deployed()&&u.role==='student'&&!legacyRoster&&password.trim().toLowerCase()===u.roll.toLowerCase())
    throw new UnauthorizedException('Roll-number passwords have been disabled. Reset your password or contact your trainer.');
   if(!u.activated){
    const token=randomBytes(32).toString('base64url');

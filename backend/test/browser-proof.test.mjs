@@ -52,10 +52,20 @@ test('production browser binding, single login, revocation and containment',asyn
  assert.equal((await security.session(await request())).id,'owner');
  await db.query("UPDATE users SET password_hash=$1 WHERE id='learner'",[await hash('roll',4)]);
  await assert.rejects(security.login('roll','roll',response),/disabled/);
+ const rosterLogin=()=>security.login('roll','roll',response,{get:()=>undefined,socket:{},headers:{'x-genc-key':key}});
+ for(const college of ['srmist-ramapuram','svcet']){
+  await db.query("UPDATE users SET college_id=$1 WHERE id='learner'",[college]);
+  assert.equal((await rosterLogin()).user.id,'learner');
+  assert.equal((await security.session(await request())).college_id,college);
+ }
+ await db.query("UPDATE users SET active=false WHERE id='learner'");
+ await assert.rejects(rosterLogin(),/incorrect/);
+ await db.query("UPDATE users SET active=true,password_hash=$1 WHERE id='learner'",[await hash('changed-password',4)]);
+ await assert.rejects(rosterLogin(),/incorrect/);
  const report=await readFile(new URL('../../tools/sql/incident-review.sql',import.meta.url),'utf8');
- assert.equal((await db.query(report)).length,3);
+ assert.equal((await db.query(report)).length,5);
  const sql=await readFile(new URL('../../tools/sql/incident-revoke-sessions.sql',import.meta.url),'utf8');
  for(const statement of sql.split(';'))if(statement.trim())await db.query(statement);
  await assert.rejects(security.session(await request()),/expired/);
- assert.equal((await db.query('SELECT id FROM login_events')).length,3);
+ assert.equal((await db.query('SELECT id FROM login_events')).length,5);
 });
