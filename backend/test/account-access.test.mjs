@@ -17,13 +17,23 @@ test('initial credentials, one-time recovery and Gmail sender fallback',async()=
   const first=await post('auth/login',{email,password:initial});assert(!first.cookie);assert(first.data.resetToken);
   assert.equal((await post('auth/password/reset',{token:first.data.resetToken,password:initial})).status,400);
   assert.equal((await post('auth/password/reset',{token:first.data.resetToken,password:personal})).status,201);
-  assert((await post('auth/login',{email,password:personal})).cookie);assert.equal((await post(path,{password:initial},staff)).status,409);
+  process.env.GENC_STUDENT_OTP_KEY='ab'.repeat(32);
+  let delivered;
+  app.get(Mail).sendVerification=async(_,c)=>{delivered=c;};
+  const pending=await post('auth/login',{email,password:personal});
+  assert(!pending.cookie);
+  assert((await post('auth/student/verify',{challenge:pending.data.challenge,code:delivered})).cookie);assert.equal((await post(path,{password:initial},staff)).status,409);
+  const advance=()=>db.query("UPDATE users SET student_reset_at=now()-interval '16 days' WHERE id=$1",[id]);
+  await post('auth/password/request',{email});
+  assert.equal((await db.query('SELECT * FROM password_tokens WHERE user_id=$1',[id])).length,0);
+  await advance();
   const recovery=await post('auth/password/request',{email});const [{body}]=await db.query("SELECT body FROM mail_queue WHERE recipient=$1 AND status='queued'",[email]);
   const code=body.match(/code is (\d{8})/)[1],challenge=recovery.data.challenge;
   assert.equal((await post('auth/password/code',{challenge,code:'00000000'})).status,400);
   const proof=await post('auth/password/code',{challenge,code});assert(proof.data.resetToken);
   assert.equal((await post('auth/password/code',{challenge,code})).status,400);
   assert.equal((await post('auth/password/reset',{token:proof.data.resetToken,password:'Replacement pass 03'})).status,201);
+  await advance();
   await post('auth/password/request',{email});
   const mail=app.get(Mail);mail.configured=()=>true;
   const senders=[];globalThis.fetch=async(url,opts)=>{

@@ -1,3 +1,4 @@
+import {StudentArchives} from './student-archive';
 import {ActivityLog,clientActions} from './activity';
 import {CampusEvent,EVENT_CLASS,EVENT_EXAM} from './campus-event';
 import {BrowserGrading} from './browser-grading';
@@ -41,10 +42,22 @@ export class AppController {
   try {const u=await this.security.session(req);return {user:publicUser(u),csrf:u.csrf,demoEnabled:demoMode()};}
   catch(e){if(e instanceof UnauthorizedException)return {user:null,csrf:null,demoEnabled:demoMode()};throw e;}
  }
- @Post('auth/login') async login(@Req() req:Request,@Body() body:any,@Res({passthrough:true}) res:Response){const b=z.object({email:z.string().min(1).max(254),password:z.string().min(1).max(128),otp:z.string().regex(/^[0-9]{6}$/).optional()}).parse(body);return this.security.login(b.email,b.password,res,req,b.otp);}
+ @Post('auth/login') async login(@Req() req:Request,@Body() body:any,@Res({passthrough:true}) res:Response){const b=z.object({email:z.string().min(1).max(254),password:z.string().min(1).max(128),otp:z.string().regex(/^[0-9]{6}$/).optional()}).strict().parse(body);return this.security.login(b.email,b.password,res,req,b.otp);}
+ @Post('auth/student/verify') verifyStudent(@Req() req:Request,@Body() body:unknown,@Res({passthrough:true}) res:Response){
+  return this.security.verifyStudent(body,res,req);
+ }
+ @Post('profile/email/request') async requestEmail(@Req() req:Request,@Body() body:unknown){
+  return this.security.studentOtp.change(await this.security.session(req,true),body);
+ }
+ @Post('profile/email/verify') async confirmEmail(@Req() req:Request,@Body() body:unknown){
+  const actor=await this.security.session(req,true);
+  if(actor.role!=='student')throw new ForbiddenException();
+  await this.security.studentOtp.verify(body,actor.session_ref,actor);
+  return {ok:true};
+ }
  @Post('auth/demo') async demo(@Req() req:Request,@Body() body:any,@Res({passthrough:true}) res:Response){
   if(!demoMode())throw new NotFoundException();
-  const b=z.object({account:z.enum(['student-cse','student-it','student-ece','trainer','coordinator','super-admin'])}).parse(body);
+  const b=z.object({account:z.enum(['student-cse','student-it','student-ece','trainer','coordinator','super-admin'])}).strict().parse(body);
   const ids={'student-cse':'student-1','student-it':'student-21','student-ece':'student-41',trainer:'trainer-1',coordinator:'coordinator','super-admin':'super-admin'};
   const [u]=await this.db.query('SELECT * FROM users WHERE id=$1 AND active=TRUE',[ids[b.account]]);
   if(!u)throw new NotFoundException('This demo account is unavailable.');
@@ -52,15 +65,21 @@ export class AppController {
  }
  @Post('auth/logout') async logout(@Req() req:Request,@Res({passthrough:true}) res:Response){await this.security.session(req,true);await this.db.query('DELETE FROM sessions WHERE token_hash=$1',[digest(req.cookies[cookieName()])]);res.clearCookie(cookieName(),{path:'/',httpOnly:true,secure:production(),sameSite:'strict'});return {ok:true};}
  @Post('auth/password/request') async requestPassword(@Body() body:any){
-  const b=z.object({email:z.email()}).parse(body);
+  const b=z.object({email:z.email()}).strict().parse(body);
   const origin=(process.env.FRONTEND_ORIGIN||'http://localhost:3000').split(',')[0];
   return this.security.requestPassword(b.email,origin);
  }
  @Post('auth/password/code') async code(@Body() body:unknown){
-  const b=z.object({challenge:z.uuid(),code:z.string().regex(/^\d{8}$/)}).parse(body);
+  const b=z.object({challenge:z.uuid(),code:z.string().regex(/^\d{8}$/)}).strict().parse(body);
   return this.security.verifyCode(b.challenge,b.code);
  }
- @Post('auth/password/reset') async reset(@Body() body:any,@Req() req:Request){const b=z.object({token:z.string().min(20).max(200),password:z.string().min(12).max(128)}).parse(body);return this.security.resetPassword(b.token,b.password,req);}
+ @Post('auth/password/reset') async reset(@Body() body:any,@Req() req:Request){const b=z.object({token:z.string().min(20).max(200),password:z.string().min(12).max(128)}).strict().parse(body);return this.security.resetPassword(b.token,b.password,req);}
+ @Post('profile/compiler-guide') async guide(@Req() req:Request){
+  const user=await this.security.session(req,true);
+  if(user.role!=='student'||user.college_id!=='svcet'||user.guide_seen_at)return {show:false};
+  const rows=await this.db.query('UPDATE users SET guide_seen_at=now() WHERE id=$1 AND guide_seen_at IS NULL RETURNING id',[user.id]);
+  return {show:rows.length===1};
+ }
  @Post('activity') async clientEvent(@Req() req:Request,@Body() body:unknown){
   await this.security.session(req,true);
   const {action}=z.object({action:z.enum(['Overview','Practice','Assessments','Calendar','Code studio','Algo','Announcements','Leaderboard','Jobs','Profile','Classes','Readiness','Assignments','Onboarding','Attendance','Certificates','Settings','studio.run','studio.finished','studio.error','studio.debug','studio.preview','studio.save','studio.open','studio.delete'])}).strict().parse(body);
@@ -69,20 +88,20 @@ export class AppController {
  }
  @Get('classes/:id') async classDetails(@Req() req:Request,@Param('id') id:string){
   const u=await this.security.session(req);const c=await this.security.classAccess(u,id,'profile');
-  const students=await this.db.query("SELECT id,name,roll,email,active,class_id FROM users WHERE class_id=$1 AND role='student' ORDER BY roll",[id]);
+  const students=await this.db.query("SELECT id,name,roll,email,active,class_id FROM users WHERE class_id=$1 AND role='student' AND ($2::text IS NULL OR id=$2) ORDER BY roll",[id,u.role==='student'?u.id:null]);
   return {...c.data,id:c.id,students:u.role==='student'?students.filter(s=>s.id===u.id):students};
  }
  @Post('studio/run') async runCode(@Req() req:Request,@Body() body:unknown) {
   const user=await this.security.session(req,true);
   if(!['student','trainer'].includes(user.role))throw new ForbiddenException();
   if(user.role==='student')await this.security.classAccess(user,user.class_id,'code');
-  const input=z.object({language:z.enum(['python','java','javascript']),code:z.string().max(40000),stdin:z.string().max(16000)}).parse(body);
+  const input=z.object({language:z.enum(['python','java','javascript']),code:z.string().max(40000),stdin:z.string().max(16000)}).strict().parse(body);
   return this.execution.run(input.language,input.code,input.stdin);
  }
  @Post('assessments/:id/coding/:questionId') async configureCoding(@Req() req:Request,@Param('id') id:string,@Param('questionId') questionId:string,@Body() body:unknown) {
   const user=await this.security.session(req,true);
   this.security.admin(user,'assessments');
-  const input=z.object({prompt:z.string().trim().min(1).max(10000),inputFormat:z.string().max(2000),outputFormat:z.string().max(2000),constraints:z.string().max(4000),starterCode:z.string().max(40000),expectedRevision:z.number().int().nonnegative()}).parse(body);
+  const input=z.object({prompt:z.string().trim().min(1).max(10000),inputFormat:z.string().max(2000),outputFormat:z.string().max(2000),constraints:z.string().max(4000),starterCode:z.string().max(40000),expectedRevision:z.number().int().nonnegative()}).strict().parse(body);
   const doc=await this.db.doc(id);
   if(doc?.kind!=='assessment')throw new NotFoundException();
   await this.security.classAccess(user,doc.class_id,'assessments');
@@ -113,25 +132,32 @@ export class AppController {
   const u=await this.security.session(req),classes=await this.security.classes(u),ids=classes.map(c=>c.id);
   if(u.role==='student' && u.class_id)await this.security.classAccess(u,u.class_id);
   const access=u.role==='student'&&classes[0]?await this.security.studentAccess(classes[0]):null;
-  const allDocs=await this.db.query("SELECT * FROM documents WHERE kind IN ('course','college','progress','assessment','question','attendance','event')");
+  const studentId=u.role==='student'?u.id:null;
+  const allDocs=await this.db.query(`SELECT id,kind,class_id,owner_id,
+   CASE WHEN $3::text IS NOT NULL AND kind='progress' AND owner_id IS DISTINCT FROM $3 THEN
+    jsonb_build_object('practiceScore',data->'practiceScore','assessmentScore',data->'assessmentScore',
+      'streak',data->'streak','completedCount',jsonb_array_length(COALESCE(data->'completed','[]'::jsonb)))
+   WHEN $3::text IS NOT NULL AND kind='attendance' THEN
+    jsonb_build_object('date',data->'date','session',data->'session','entries',jsonb_build_object($3::text,data->'entries'->$3::text))
+   ELSE data END AS data FROM documents WHERE kind='course' OR (kind='college' AND id=ANY($2::text[])) OR (kind IN ('progress','assessment','question','attendance','event') AND class_id=ANY($1::text[]))`,[ids,classes.map(c=>c.college_id),studentId]);
   const scoped=(kind:string)=>allDocs.filter(d=>d.kind===kind&&ids.includes(d.class_id));
   const announcements=await this.db.query(
    "SELECT d.id,d.class_id,COALESCE(d.data->>'authorRole',u.role) AS author_role,d.data-'signature' AS data FROM documents d LEFT JOIN users u ON u.id=d.owner_id WHERE d.kind='announcement' AND d.class_id=ANY($1::text[]) AND (d.data->>'expiresAt')::timestamptz>now() ORDER BY d.updated_at DESC,d.id",
    [ids]
   );
   const progress=u.role==='student'?scoped('progress').filter(p=>p.owner_id===u.id):scoped('progress');
-  const allStudents=await this.db.query("SELECT id,name,role,roll,college_id,class_id,active,permissions->>'academicBranch' AS academic_branch FROM users WHERE role='student' ORDER BY roll");
+  const allStudents=await this.db.query("SELECT id,name,role,CASE WHEN $2::text IS NULL OR id=$2 THEN roll END AS roll,college_id,class_id,active,permissions->>'academicBranch' AS academic_branch FROM users WHERE role='student' AND class_id=ANY($1::text[]) AND active ORDER BY roll",[ids,studentId]);
   const students=allStudents.filter(s=>ids.includes(s.class_id));
-  const classInfo=new Map((await this.db.docs('class')).map(c=>[c.id,c.data]));
+  const classInfo=new Map(classes.map(c=>[c.id,c.data]));
   const collegeCode=new Map(allDocs.filter(c=>c.kind==='college').map(c=>[c.id,c.data.code]));
   const allProgress=allDocs.filter(d=>d.kind==='progress');
   let board=allStudents.map(s=>{
    const p=allProgress.find(p=>p.owner_id===s.id)?.data||{};const c=allDocs.find(d=>d.id===s.class_id)?.data||classes.find(c=>c.id===s.class_id)?.data;
-   return {id:s.id,name:s.name,classId:s.class_id,branch:s.academic_branch||classInfo.get(s.class_id)?.branch||'',college:collegeCode.get(s.college_id)||'',practiceScore:p.practiceScore||0,assessmentScore:p.assessmentScore||0,streak:p.streak||0,completed:p.completed?.length||0,score:Math.round(Math.min(100,(p.practiceScore||0)/10)*0.55+(p.assessmentScore||0)*0.35+Math.min(100,(p.streak||0)/30*100)*0.1)};
+   return {id:s.id,name:s.name,classId:s.class_id,branch:s.academic_branch||classInfo.get(s.class_id)?.branch||'',college:collegeCode.get(s.college_id)||'',practiceScore:p.practiceScore||0,assessmentScore:p.assessmentScore||0,streak:p.streak||0,completed:p.completedCount??p.completed?.length??0,score:Math.round(Math.min(100,(p.practiceScore||0)/10)*0.55+(p.assessmentScore||0)*0.35+Math.min(100,(p.streak||0)/30*100)*0.1)};
   }).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)).map((s,i)=>({...s,rank:i+1}));
   if(u.class_id===EVENT_CLASS){
-   const rows=await this.db.query("SELECT u.id,u.name,u.roll,a.results,a.started_at,a.submitted_at,a.grading_status FROM users u JOIN attempts a ON a.user_id=u.id WHERE a.assessment_id=$1",[EVENT_EXAM]);
-   board=rows.map(r=>{const elapsed=r.submitted_at?Math.max(0,(Date.parse(r.submitted_at)-Date.parse(r.started_at))/1000):3600;const correctness=r.grading_status==='graded'?Number(r.results.total||0):0;const bonus=Math.round(correctness/100*10*Math.max(0,1-elapsed/3600));return {id:r.id,name:r.name,status:r.grading_status==='graded'?'graded':!r.submitted_at?'in_progress':r.grading_status==='awaiting_browser'?'awaiting_browser':'grading',classId:EVENT_CLASS,branch:r.roll,college:'GNITS',practiceScore:0,assessmentScore:correctness,streak:0,completed:0,score:correctness+bonus,rank:0};}).sort((a,b)=>Number(b.status==='graded')-Number(a.status==='graded')||b.score-a.score||a.name.localeCompare(b.name)).map((r,i)=>({...r,rank:r.status==='graded'?i+1:0}));
+   const rows=await this.db.query("SELECT u.id,u.name,a.results,a.started_at,a.submitted_at,a.grading_status FROM users u JOIN attempts a ON a.user_id=u.id WHERE a.assessment_id=$1 AND u.class_id=$2 AND a.class_id=$2 AND u.active",[EVENT_EXAM,EVENT_CLASS]);
+   board=rows.map(r=>{const elapsed=r.submitted_at?Math.max(0,(Date.parse(r.submitted_at)-Date.parse(r.started_at))/1000):3600;const correctness=r.grading_status==='graded'?Number(r.results.total||0):0;const bonus=Math.round(correctness/100*10*Math.max(0,1-elapsed/3600));return {id:r.id,name:r.name,status:r.grading_status==='graded'?'graded':!r.submitted_at?'in_progress':r.grading_status==='awaiting_browser'?'awaiting_browser':'grading',classId:EVENT_CLASS,branch:'Campus event',college:'GNITS',practiceScore:0,assessmentScore:correctness,streak:0,completed:0,score:correctness+bonus,rank:0};}).sort((a,b)=>Number(b.status==='graded')-Number(a.status==='graded')||b.score-a.score||a.name.localeCompare(b.name)).map((r,i)=>({...r,rank:r.status==='graded'?i+1:0}));
   }
   const attendance=scoped('attendance');
   const ownAttendance=u.role==='student'?attendance.map(a=>({date:a.data.date,session:a.data.session||'daily',status:a.data.entries[u.id]})).filter(a=>a.status).sort((a,b)=>b.date.localeCompare(a.date)||b.session.localeCompare(a.session,undefined,{numeric:true})):[];
@@ -175,11 +201,11 @@ export class AppController {
 
  }
  @Post('public/enquiries') async enquire(@Body() body:any){
-  const b=z.object({name:z.string().min(2).max(100),email:z.email(),college:z.string().min(2).max(160),message:z.string().min(10).max(2000)}).parse(body);
+  const b=z.object({name:z.string().min(2).max(100),email:z.email(),college:z.string().min(2).max(160),message:z.string().min(10).max(2000)}).strict().parse(body);
   await this.db.put(randomUUID(),'enquiry',{...b,status:'new',createdAt:new Date().toISOString()});
   return {message:'Thank you. Your enquiry has been recorded for the GenC team.'};
  }
 }
 
-@Module({controllers:[CampusEvent,AppController,AssessmentAttempts,AssessmentSchedules,PracticeLibrary,Practice,Attendance,Onboarding,Authoring,Classroom,Certificates,Readiness,Calendar,Corrections,Settings],providers:[{provide:ActivityLog,useFactory:(db:Db)=>new ActivityLog(db),inject:[Db]},AnnouncementUploadGuard,BrowserGrading,Db,Seed,QuestionPool,Security,Execution,Grading,Files,Mail]})
+@Module({controllers:[StudentArchives,CampusEvent,AppController,AssessmentAttempts,AssessmentSchedules,PracticeLibrary,Practice,Attendance,Onboarding,Authoring,Classroom,Certificates,Readiness,Calendar,Corrections,Settings],providers:[{provide:ActivityLog,useFactory:(db:Db)=>new ActivityLog(db),inject:[Db]},AnnouncementUploadGuard,BrowserGrading,Db,Seed,QuestionPool,Security,Execution,Grading,Files,Mail]})
 export class AppModule {}

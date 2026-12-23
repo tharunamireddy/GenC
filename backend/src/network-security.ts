@@ -23,3 +23,17 @@ export class RequestBudget {
   return true;
  }
 }
+
+import type {Db} from './db';
+import {createHash} from 'node:crypto';
+
+// Fixed windows use database time so every API instance consumes the same budget.
+export async function consume(db:Db,limits:[string,number][]){
+ const buckets=limits.map(([name,max])=>({key:createHash('sha256').update(name).digest('hex'),max}));
+ const rows=await db.query(`INSERT INTO request_limits AS r(bucket,minute,hits)
+ SELECT key,floor(extract(epoch FROM now())/60)::bigint,1 FROM jsonb_to_recordset($1::jsonb) AS b(key text,max int) ORDER BY key
+ ON CONFLICT(bucket) DO UPDATE SET minute=excluded.minute,
+ hits=CASE WHEN r.minute=excluded.minute THEN r.hits+1 ELSE 1 END RETURNING bucket,hits`,[JSON.stringify(buckets)]);
+ if(Math.random()<0.01)await db.query('DELETE FROM request_limits WHERE minute<floor(extract(epoch FROM now())/60)-2');
+ return buckets.every(b=>rows.some(r=>r.bucket===b.key&&r.hits<=b.max));
+}

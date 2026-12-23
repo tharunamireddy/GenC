@@ -1,3 +1,4 @@
+import {outbound} from './outbound';
 import { Injectable, Inject, BadRequestException, ServiceUnavailableException, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -26,7 +27,7 @@ export class Files implements OnModuleInit,OnModuleDestroy {
   await this.db.put(id,'file',{name,path,type,size:file.size,expiresAt,storage:this.configured()?'supabase':'local'},classId,userId,collegeId);
   if(this.configured()) {
    const url=`${process.env.SUPABASE_URL}/storage/v1/object/${process.env.SUPABASE_BUCKET||'training-files'}/${path}`;
-   const response=await fetch(url,{method:'POST',headers:{...this.headers(),'Content-Type':type},body:new Uint8Array(file.buffer),redirect:'error',signal:AbortSignal.timeout(20000)});
+   const response=await outbound(url,{method:'POST',headers:{...this.headers(),'Content-Type':type},body:new Uint8Array(file.buffer),redirect:'error',signal:AbortSignal.timeout(20000)});
    if(!response.ok)throw new ServiceUnavailableException('File storage is unavailable.');
   } else {
    if(process.env.NODE_ENV==='production')throw new ServiceUnavailableException('Private file storage is not configured.');
@@ -37,7 +38,7 @@ export class Files implements OnModuleInit,OnModuleDestroy {
  async read(doc:any){
   this.validatePath(doc.data.path);
   if(doc.data.storage==='supabase'){
-   const response=await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/authenticated/${process.env.SUPABASE_BUCKET||'training-files'}/${doc.data.path}`,{headers:this.headers(),redirect:'error',signal:AbortSignal.timeout(20000)});
+   const response=await outbound(`${process.env.SUPABASE_URL}/storage/v1/object/authenticated/${process.env.SUPABASE_BUCKET||'training-files'}/${doc.data.path}`,{headers:this.headers(),redirect:'error',signal:AbortSignal.timeout(20000)});
    if(!response.ok)throw new ServiceUnavailableException('The resource is unavailable.');
    return Buffer.from(await response.arrayBuffer());
   }
@@ -46,7 +47,7 @@ export class Files implements OnModuleInit,OnModuleDestroy {
  async remove(doc:any){
   this.validatePath(doc.data.path);
   if(doc.data.storage==='supabase'){
-   const response=await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/${process.env.SUPABASE_BUCKET||'training-files'}`,{method:'DELETE',headers:{...this.headers(),'Content-Type':'application/json'},body:JSON.stringify({prefixes:[doc.data.path]}),redirect:'error',signal:AbortSignal.timeout(20000)});
+   const response=await outbound(`${process.env.SUPABASE_URL}/storage/v1/object/${process.env.SUPABASE_BUCKET||'training-files'}`,{method:'DELETE',headers:{...this.headers(),'Content-Type':'application/json'},body:JSON.stringify({prefixes:[doc.data.path]}),redirect:'error',signal:AbortSignal.timeout(20000)});
    if(!response.ok)throw new Error('Storage deletion failed');
   } else await rm(resolve('.data/uploads',doc.data.path),{force:true});
   await this.db.query('DELETE FROM documents WHERE id=$1',[doc.id]);

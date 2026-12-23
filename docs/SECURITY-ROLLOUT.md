@@ -1,0 +1,33 @@
+# GenC security rollout
+
+This patch needs operator configuration. No live accounts, sessions, firewall settings or DNS records are changed by preparing it.
+
+## Release order
+
+1. Keep a database backup and the incident evidence. Use an isolated database, temporary service secrets and synthetic students and staff for staging. Never use classroom credentials in the tests. Run `bash tools/security-check.sh` from a clean checkout with dependencies installed and no production environment files. The workflow runs on public GitHub repositories only. The dependency check contacts the package registry. The filename-only secret check covers a few common patterns and does not scan history.
+2. Deploy the frontend first. It reads both existing password setup links and the new fragment format, clears the URL, and uses a per-request script nonce. Inline styles remain enabled for editor and motion components. Check the login screen, Python and Java execution, sandboxed HTML preview, downloads and password setup in a real browser. Keep HTML and authenticated API responses out of CDN caches. Confirm the proxy forwards requests only to your exact HTTPS API origin.
+3. Run the migration with a database owner on a trusted machine. Build with `pnpm --dir backend build`. Set `GENC_MIGRATION_URL` only in the migration environment. If using the existing archive, set `GENC_MIGRATE_ARCHIVE=1`. Run `node backend/migrate.cjs`. The schema and grants are separate idempotent transactions. Stop if either fails. Reapply the grants after adding new tables. The runtime SQL requires permission to create a NOLOGIN group and manage policies. Do not grant this group to any browser or Data API role.
+4. Provision a new dedicated non-owner database login using the database administrator interface. Grant it membership in `genc_runtime` with inheritance and no other application roles. Set backend `DATABASE_URL` to this login, `PG_SSL=1`, `GENC_RUNTIME_ONLY=1`, `SEED_DEMO=false`, and `DEMO_MODE=false` together. The runtime check rejects privileged logins in this mode. Without this flag the existing automatic schema setup continues. Database policies separate service access from browser roles. GenC still enforces individual student and class scope in application code.
+5. Deploy backend and verify readiness. Test sign-in, logout, a single-session revoke, an account revoke, restricted classes, audit delivery and grading using staging accounts. Review the existing incident-revocation script separately before using it. A server restart or deployment does not terminate all prior sessions. Schedule authorized invalidation outside live exams.
+6. Verify logs, pushes and archive receipts independently. Monitor 401, 403, 429, database storage, request latency and provider quotas. Fixed-window rate limits share PostgreSQL counters across workers and add writes to every non-health request. Test classroom peak load before expanding. Private hosted CI, paid IP intelligence and paid notification services are not required.
+
+## Ingress and network enforcement
+
+- Generate a fresh 32-byte random secret with `openssl rand -hex 32`. Store as server-only `GENC_INGRESS_SECRET` in the Next.js service first. Redeploy and verify proxy forwarding in staging. Set the same secret on the API second. Direct API clients then receive 403 except health and readiness. Keep this secret out of client variables, logs and commits. This application check does not prevent traffic reaching the host.
+- Configure `TRUSTED_PROXY_CIDRS` only after confirming the actual proxy hops and header replacement with the hosting providers. Compare the verified client address to known addresses from two networks. Never trust arbitrary forwarded headers or assume a CDN address identifies a user. Stop rollout if the backend sees a shared proxy instead of the client. Network controls remain disabled until configured.
+- Optional `GENC_STAFF_NETWORKS` is a comma-separated list of approved IPs or CIDRs. Include a tested recovery network. Optional `GENC_ANONYMIZER_NETWORKS` accepts operator-reviewed high-confidence ranges, at most /24 in IPv4 or /48 in IPv6 by network size. Review sources, expiry and licensing before adding entries. Keep an external change record. Do not add broad hosting or CDN ranges.
+- Set `GENC_TOR_FEED=1` to enable the [Tor Project exit list](https://check.torproject.org/torbulkexitlist). The worker checks hourly, refreshes after 24 hours and retains the last accepted snapshot on failure. At 36 hours the feed is stale. Without fresh data only an approved staff network can pass. Confirmed matches always deny staff access. Students receive a risk flag only. A shared address does not establish who used an account. Dynamic commercial VPN, WARP and tunnel inventories are not provided.
+- If staff are locked out, use the hosting dashboard to correct the verified network settings and redeploy. Keep authentication and session checks active. Review the anomaly log. No permanent account exemptions are added.
+- To back out a failed deployment, pause traffic, keep access restrictions and audit data, and roll forward with a corrected build. Do not restore old session tables or remove revocation triggers. Recheck the staging cases before reopening.
+
+## Authentication decisions
+
+New regular student sessions expire seven days after sign-in, regardless of activity. Existing sessions retain their original expiry. Event access remains limited to 12 hours. Logout, a new login, a password reset, suspension or revocation can end access earlier. Staff limits remain 15 minutes idle and 8 hours absolute.
+
+Normal student sign-in requires email verification after password validation. Confirm mail delivery and verified institutional mappings before rollout. Super admins must enroll an authenticator before rollout. See [staff MFA](ACTIVITY_LOGGING.md#staff-mfa-rollout).
+
+Existing activated SRMIST Ramapuram and SVCET students can continue using a roll-number password only if the stored password hash matches. Password changes and new onboarding still disallow this choice. Ordinary password recovery remains available. Plan to replace predictable credentials before treating a fresh sign-in as reliable identity evidence.
+
+## Checks still requiring an operator
+
+Verify the real multi-worker PostgreSQL pool, concurrent revoke/write ordering, ingress, independent log retention, notification delivery, deployment headers and edge DDoS coverage. Validate the live provider DNS/TLS paths separately. There is no automatic firewall provisioning, universal tunnel detector, expiring exception console or verified incident attribution in this release.

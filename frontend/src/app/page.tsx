@@ -15,7 +15,8 @@ export default function Home(){
    setUser(session.user);setCsrf(session.csrf||'');setDemo(session.demoEnabled);setLoading(false);
  },[]);
  const {wait,failure:error,retry}=useStartup('/auth/me',connected);
- useEffect(()=>{const params=new URLSearchParams(location.search);if(params.get('reset')){setReset(params.get('reset')!);setLogin(true);}},[]);
+ useEffect(()=>{const token=new URLSearchParams(location.hash.slice(1)).get('reset')||new URLSearchParams(location.search).get('reset');
+ if(token){history.replaceState(null,'',location.pathname);setReset(token);setLogin(true);}},[]);
  const [returning,setReturning]=useState(false);
  useEffect(()=>{
    if(!user)return;

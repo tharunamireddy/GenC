@@ -1,3 +1,4 @@
+import {scope} from './boundaries';
 import {BadRequestException,Body,ConflictException,Controller,ForbiddenException,Inject,NotFoundException,Param,Post,Req} from '@nestjs/common';
 import type {Request} from 'express';
 import {createHash} from 'node:crypto';
@@ -38,6 +39,8 @@ export class AssessmentSchedules {
   validateWindow(input);
   const allowed=await this.security.classes(user),classes=[...new Set(input.classIds)];
   if(classes.some(id=>!allowed.some(c=>c.id===id)))throw new ForbiddenException('Class outside your assigned scope.');
+  const context=scope.getStore();
+  if(context?.session)context.classes=new Map(allowed.filter(c=>classes.includes(c.id)).map(c=>[c.id,c.scope_version]));
   const source=await this.db.doc(input.sourceId);
   if(source?.kind!=='assessment' && source?.kind!=='paper')throw new NotFoundException();
   await this.security.classAccess(user,source.class_id,'assessments');

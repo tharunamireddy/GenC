@@ -1,3 +1,4 @@
+import {liveSession} from './boundaries';
 import {enrollDevice,pushConfig,pushOwner} from './security-push';
 import {hash} from 'bcryptjs';
 import {ActivityLog} from './activity';
@@ -6,10 +7,10 @@ import type {Request} from 'express';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {Db} from './db';
-import {Security,demoMode} from './security';
+import {Security,demoMode,modules} from './security';
 import {Mail} from './mail';
 
-export const modules=['settings','onboarding','assessments','attendance','announcements','certificates','readiness','calendar'];
+export {modules};
 @Controller('settings')
 export class Settings {
  constructor(@Inject(Db) private db:Db,@Inject(Security) private security:Security,@Inject(Mail) private mail:Mail,@Inject(ActivityLog) private activity:ActivityLog){}
@@ -71,7 +72,8 @@ export class Settings {
   const exempt=process.env.SECURITY_OWNER_ID||'trainer-tharun-amireddy';
   return this.db.query(`
    SELECT e.id,e.user_id,e.role,e.session_id,e.ip,e.reported_ip,e.ip_source,e.agent,e.created_at,
-    u.name,u.roll,EXISTS(SELECT 1 FROM sessions s WHERE s.id=e.session_id AND s.expires_at>now()) AS active,
+    u.name,u.roll,EXISTS(SELECT 1 FROM sessions s WHERE s.id=e.session_id AND ${liveSession}) AS active,
+    (SELECT data->>'expired' FROM audit WHERE id='ended:'||e.session_id) AS expired,
     e.user_id=$1 AS exempt,
     e.user_id<>$1 AND EXISTS(
      SELECT 1 FROM login_events other WHERE other.user_id<>e.user_id AND other.user_id<>$1
@@ -120,7 +122,7 @@ export class Settings {
  @Post('completion/:id') async completion(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
   const user=await this.staff(req,true);await this.security.classAccess(user,id);
   const input=z.object({revision:z.number().int().nonnegative(),policy:z.enum(['inherit','retain','selected','revoke']),
-   modules:z.array(z.enum(['practice','assessments','code','profile','calendar','leaderboard'])),completeNow:z.boolean()}).parse(body);
+   modules:z.array(z.enum(['practice','assessments','code','profile','calendar','leaderboard'])),completeNow:z.boolean()}).strict().parse(body);
   return this.db.transaction(async q=>{
    const [group]=await q("SELECT * FROM documents WHERE id=$1 AND kind='class' FOR UPDATE",[id]);
    if((group.data.accessRevision||0)!==input.revision)throw new ConflictException('Access settings changed. Refresh Settings.');
@@ -137,7 +139,7 @@ export class Settings {
  }
  @Post('trainers') async create(@Req() req:Request,@Body() body:unknown){
   const user=await this.staff(req,true);
-  const input=z.object({name:z.string().trim().min(1).max(100),email:z.email().transform(v=>v.toLowerCase()),batch:z.string(),initialPassword:z.string().min(12).max(72).optional()}).parse(body);
+  const input=z.object({name:z.string().trim().min(1).max(100),email:z.email().transform(v=>v.toLowerCase()),batch:z.string(),initialPassword:z.string().min(12).max(72).optional()}).strict().parse(body);
   const group=await this.security.classAccess(user,input.batch);
   return this.db.transaction(async q=>{
    await q("SELECT id FROM documents WHERE id=$1 FOR UPDATE",[group.id]);
@@ -153,7 +155,7 @@ export class Settings {
  }
  @Post('batches/:id') async assign(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
   const user=await this.staff(req,true);await this.security.classAccess(user,id);
-  const input=z.object({revision:z.number().int().nonnegative(),trainerIds:z.array(z.string()).max(100)}).parse(body);
+  const input=z.object({revision:z.number().int().nonnegative(),trainerIds:z.array(z.string()).max(100)}).strict().parse(body);
   const ids=[...new Set(input.trainerIds)];
   if((await this.db.query("SELECT id FROM users WHERE id=ANY($1::text[]) AND role='trainer' AND active",[ids])).length!==ids.length)throw new BadRequestException('Choose active trainers.');
   return this.db.transaction(async q=>{
@@ -165,7 +167,7 @@ export class Settings {
  }
  @Post('coordinators/:id') async permissions(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
   const user=await this.staff(req,true);if(user.role!=='super_admin')throw new ForbiddenException();
-  const input=z.object({expected:z.record(z.string(),z.unknown()),modules:z.record(z.string(),z.boolean()),classIds:z.array(z.string()).min(1).nullable()}).parse(body);
+  const input=z.object({expected:z.record(z.string(),z.unknown()),modules:z.record(z.string(),z.boolean()),classIds:z.array(z.string()).min(1).nullable()}).strict().parse(body);
   if(Object.keys(input.modules).some(k=>!modules.includes(k)))throw new BadRequestException('Unknown permission.');
   if(input.classIds&&(await this.db.query("SELECT id FROM documents WHERE kind='class' AND id=ANY($1::text[])",[input.classIds])).length!==new Set(input.classIds).size)throw new BadRequestException('Choose valid batches.');
   const next={...input.expected,...input.modules,classIds:input.classIds||[],collegeIds:[]};
@@ -178,7 +180,7 @@ export class Settings {
  }
  @Post('senders/:id') async sender(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
   const user=await this.staff(req,true);
-  const input=z.object({enabled:z.boolean(),dailyLimit:z.number().int().min(0).max(500),revision:z.number().int().nonnegative()}).parse(body);
+  const input=z.object({enabled:z.boolean(),dailyLimit:z.number().int().min(0).max(500),revision:z.number().int().nonnegative()}).strict().parse(body);
   return this.db.transaction(async q=>{
    const rows=await q("UPDATE documents SET data=data || $1::jsonb WHERE kind='mail_sender' AND id=$2 AND coalesce((data->>'revision')::int,0)=$3 RETURNING id",[JSON.stringify({...input,revision:input.revision+1}),id,input.revision]);
    if(!rows.length)throw new ConflictException('Sender settings changed. Refresh Settings.');

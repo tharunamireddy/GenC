@@ -1,3 +1,4 @@
+import {scope} from './boundaries';
 import {AnomalyMonitor} from './anomalies';
 import {Archive} from './archive';
 import {randomUUID} from 'node:crypto';
@@ -46,7 +47,7 @@ export class ActivityLog {
      role:actor?.role??null,method:req.method.slice(0,12),route,status,
      duration_ms:Math.round(performance.now()-started),ip:network.ip,ip_source:network.ipSource,
      login_target:status===401?loginTargets.get(req)??null:null,session_ref:actor?.sessionRef??null,client_action:clientActions.get(req)??null});
-    this.schedule();
+    scope.exit(()=>this.schedule());
    }catch{this.drop();}
   };
   res.once('finish',()=>complete(res.statusCode));

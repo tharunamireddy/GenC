@@ -8,8 +8,9 @@ import {totp} from '../backend/dist/mfa.js';
 if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error('Use a private interactive terminal.');
 const folder=fileURLToPath(new URL('../.data/staff-enrollment/',import.meta.url));
 await mkdir(folder,{recursive:true,mode:0o700});
-const file=folder+'render.env';
-const prefix='GENC_STAFF_TOTP=';
+const superOnly=process.argv.includes('--super-admin');
+const file=folder+(superOnly?'super-admin.env':'render.env');
+const prefix=superOnly?'GENC_SUPER_ADMIN_TOTP=':'GENC_STAFF_TOTP=';
 const values=Object.create(null);
 try{
  const raw=await readFile(file,'utf8');

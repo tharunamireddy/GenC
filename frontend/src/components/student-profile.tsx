@@ -49,7 +49,8 @@ function EditProfile({initial,onSave,onClose}:{initial:StudentProfile;onSave:(p:
 export default function StudentProfilePanel({data,onSave}:{data:PortalData;onSave:(p:StudentProfile)=>void}){
  const [editing,setEditing]=useState(false),[notice,setNotice]=useState('');
  const [resetBusy,setResetBusy]=useState(false),[resetMessage,setResetMessage]=useState('');
- async function requestReset(){setResetBusy(true);try{await post('/auth/password/request',{email:data.user.email});setResetMessage('Password reset requested. Open the link sent to '+data.user.email+'.');}catch(e){setResetMessage((e as Error).message);}finally{setResetBusy(false);}}
+ async function requestReset(){setResetBusy(true);try{await post('/auth/password/request',{email:data.user.email});setResetMessage('If eligible, check your registered inbox. Resets are available once every 15 days.');}catch(e){setResetMessage((e as Error).message);}finally{setResetBusy(false);}}
+ const temporaryEmail=/\.(invalid|example)$/i.test(data.user.email);
  const {user,college,certificates}=data,group=data.classes.find(c=>c.id===user.classId),progress=data.progress;
  const profile:StudentProfile={displayName:user.name,github:'',linkedin:'',graduationYear:'',focus:'',...data.profile};
  const completed=new Set<string>(progress?.completed||[]);
@@ -60,7 +61,7 @@ export default function StudentProfilePanel({data,onSave}:{data:PortalData;onSav
  const stats=[{label:'Practice points',value:progress?progress.practiceScore||0:'—',Icon:Target},{label:'Active streak',value:progress?(progress.streak||0)+' days':'—',Icon:Flame},{label:'Challenges completed',value:progress?completed.size:'—',Icon:Code2},{label:'Batch rank',value:rank?'#'+rank:'—',Icon:Medal}];
  return <section className="student-profile"><header className="pf-heading"><div><span className="pf-kicker">Student profile</span><h1>Look how far you’ve come.</h1></div><Button variant="secondary" onClick={()=>{setNotice('');setEditing(true);}}><Pencil size={15}/>Edit profile</Button></header>
  {notice&&<span className="pf-notice" role="status"><Check size={15}/>{notice}</span>}
- <section className="pf-card pf-identity"><div className="pf-monogram" aria-hidden="true">{profile.displayName.split(/\s+/).slice(0,2).map(n=>n[0]).join('')}</div><div className="pf-person"><h2>{profile.displayName}</h2><p>{[user.roll,typeof user.permissions?.academicBranch==='string'?user.permissions.academicBranch:null,group?.name].filter(Boolean).join(' · ')}</p><p><Mail size={14}/>{user.email}</p>
+ <section className="pf-card pf-identity"><div className="pf-monogram" aria-hidden="true">{profile.displayName.split(/\s+/).slice(0,2).map(n=>n[0]).join('')}</div><div className="pf-person"><h2>{profile.displayName}</h2><p>{[user.roll,typeof user.permissions?.academicBranch==='string'?user.permissions.academicBranch:null,group?.name].filter(Boolean).join(' · ')}</p><p><Mail size={14}/>{temporaryEmail?'College email pending':user.email}</p>{!data.demo&&!user.permissions?.eventExpiresAt&&(temporaryEmail?<p>At your next sign-in, enter your full college email and existing password to verify your address.</p>:<ChangeEmail/>)}
  {(profile.github||profile.linkedin)&&<div className="pf-links">{profile.github&&<a href={'https://github.com/'+profile.github} target="_blank" rel="noreferrer"><Github size={15}/>{profile.github}</a>}{profile.linkedin&&<a href={'https://www.linkedin.com/in/'+profile.linkedin+'/'} target="_blank" rel="noreferrer"><Linkedin size={15}/>LinkedIn</a>}</div>}</div>
  {college&&<div className="pf-college">{user.collegeId==='gnits'?<img src="/assets/gnits-logo.png" alt="" width={44} height={44}/>:<GraduationCap/>}<div><strong>{college.name}</strong><p><MapPin size={13}/>{college.location}</p><small>{[group?.year,profile.graduationYear&&'Class of '+profile.graduationYear].filter(Boolean).join(' · ')}</small></div></div>}</section>
  <div className="pf-stats">{stats.map(({label,value,Icon})=><article key={label} className="pf-card"><div><span>{label}</span><Icon size={17}/></div><strong>{value}</strong></article>)}</div>
@@ -68,6 +69,39 @@ export default function StudentProfilePanel({data,onSave}:{data:PortalData;onSav
  <div className="pf-columns"><section className="pf-card pf-topics"><h2><Code2/>Practice by topic</h2>{profile.focus&&<p className="pf-focus">Current focus · {profile.focus}</p>}
  {[...topics].sort((a,b)=>b[1].done-a[1].done).slice(0,5).map(([topic,{done,total}])=><div className="pf-topic" key={topic}><div><strong>{topic}</strong><small>{done} / {total}</small></div><progress aria-label={topic} max={total} value={done}/></div>)}{!topics.size&&<p>No practice topics available.</p>}</section>
  <section className="pf-card pf-cert"><h2><Award/>Certificates</h2>{certificates.length?certificates.map(c=><div className="pf-award" key={c.id}><div><strong>{c.course}</strong><p>Issued {dateLabel(c.issued.slice(0,10))}</p></div><a aria-label={'Download '+c.course+' certificate'} onClick={downloadFile} href={'/api/certificates/'+encodeURIComponent(c.id)+'/pdf'}><Download size={18}/></a></div>):<p>Your certificates appear here when issued by your coordinator.</p>}</section>
- {course&&<section className="pf-card pf-curriculum"><h2><BookOpen/>{course.title}</h2><ol>{course.topics?.map((topic:string,i:number)=><li key={topic}>{progress?.learningCompleted?.includes(i)?<Check aria-label="Completed" size={15}/>:<i aria-hidden="true"/>}{topic}</li>)}</ol></section>}{user.classId!=='gnits-java-event-20261201'&&<section className="pf-card"><h2>Account security</h2><p>Send a password reset link to {user.email}.</p><Button variant="secondary" disabled={resetBusy} onClick={requestReset}>{resetBusy?'Requesting…':'Change password'}</Button>{resetMessage&&<p role="status">{resetMessage}</p>}</section>}</div>
+ {course&&<section className="pf-card pf-curriculum"><h2><BookOpen/>{course.title}</h2><ol>{course.topics?.map((topic:string,i:number)=><li key={topic}>{progress?.learningCompleted?.includes(i)?<Check aria-label="Completed" size={15}/>:<i aria-hidden="true"/>}{topic}</li>)}</ol></section>}{!temporaryEmail&&user.classId!=='gnits-java-event-20261201'&&<section className="pf-card"><h2>Account security</h2><p>Send a password reset link to {user.email}.</p><Button variant="secondary" disabled={resetBusy} onClick={requestReset}>{resetBusy?'Requesting…':'Change password'}</Button>{resetMessage&&<p role="status">{resetMessage}</p>}</section>}</div>
  {editing&&<EditProfile initial={profile} onSave={v=>{onSave(v);setNotice('Profile saved.');}} onClose={()=>setEditing(false)}/>}</section>;
+}
+
+
+function ChangeEmail(){
+ const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);
+ const [challenge,setChallenge]=useState(''),[error,setError]=useState('');
+ function close(){setOpen(false);setChallenge('');setError('');}
+ async function submit(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();
+  const fields=new FormData(e.currentTarget);
+  setBusy(true);setError('');
+  try{
+   if(!challenge){
+    const response=await post('/profile/email/request',Object.fromEntries(fields));
+    setChallenge(response.challenge);
+   }else{
+    await post('/profile/email/verify',{challenge,code:fields.get('code')});
+    location.replace(location.pathname);
+   }
+  }catch(err){setError((err as Error).message);}finally{setBusy(false);}
+ }
+ return <><button type="button" className="text-button" onClick={()=>setOpen(true)}>Change email</button>
+ {open&&<Modal title="Change sign-in email" onClose={()=>{if(!busy)close();}}>
+ <form className="form-stack" key={challenge} onSubmit={submit}>
+ {challenge?<><p>Enter the code sent to your new email within five minutes. Once verified, you'll sign in again.</p>
+ <label>Verification code<input autoFocus name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required/></label>
+ <button type="button" className="text-button" disabled={busy} onClick={()=>{setChallenge('');setError('');}}>Start over or resend after one minute</button></>:
+ <><p>Future sign-in and recovery codes will go to your verified address.</p>
+ <label>New email<input autoFocus type="email" name="email" maxLength={254} required/></label>
+ <label>Current password<input name="password" type="password" autoComplete="current-password" required/></label></>}
+ {error&&<ErrorMessage message={error}/>}
+ <Button type="submit" disabled={busy}>{busy?'Please wait…':challenge?'Verify and sign out':'Send verification code'}</Button>
+ </form></Modal>}</>;
 }

@@ -51,9 +51,13 @@ Review archive_delivery_failed, archive_queue_expired and archive_source_expired
 
 While the API is awake it checks committed database records every 30 seconds. Findings appear in Sign-in security and are recorded as security.anomaly in audit for 30 days. The affected account is the target. Failed login attempts alone never identify the caller. The system flags five failed attempts in five minutes, four verified permission denials in two minutes, a student denied staff settings or onboarding access, fifteen distinct practice credits in five minutes, six sensitive staff changes in five minutes, three distinct staff sign-in addresses in ten minutes or a staff sign-in after three recent failures. It suppresses duplicate findings per account and rule for 15 minutes. These rules assist review. They do not lock accounts. Sampling, API sleep and delayed logging may cause missed alerts.
 
-## Deferred staff MFA rollout
+## Staff MFA rollout
 
-Leave GENC_STAFF_TOTP unset while enrollment is deferred. Production staff sessions require password authentication. Adding this variable enables MFA for every staff account.
+Every `super_admin` needs a password and an authenticator code. Missing setup blocks access, including existing password-only sessions. Verify the actual account role first. Coordinators and trainers retain their current policy.
+
+If `GENC_STAFF_TOTP` is already configured, it takes precedence. Follow the full roster steps below and preserve its entries. Otherwise, for super admins only, follow steps 1–3 using only verified super-admin IDs, `node tools/enroll-staff.mjs --super-admin`, `.data/staff-enrollment/super-admin.env` and `GENC_SUPER_ADMIN_TOTP`. Verify each enrollment before enabling the release. Test login and rotation using the same selected map.
+
+### Full staff enrollment
 
 1. Before deploying, review the active non-student roster in a restricted SQL editor. Use the exact internal id. Verify recipients independently. Investigate unfamiliar privileged accounts before provisioning them.
 

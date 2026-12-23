@@ -1,3 +1,5 @@
+import {expireStudents} from './inactivity';
+import {liveSession} from './boundaries';
 import {BrowserGrading} from './browser-grading';
 import { Injectable, Inject, ServiceUnavailableException, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { Db, Query } from './db';
@@ -47,6 +49,7 @@ export class Grading implements OnModuleInit,OnModuleDestroy {
  async tick(){
   if(this.busy)return;this.busy=true;
   try {
+   if(Date.now()>=this.nextPrune)await expireStudents(this.db);
    await this.db.transaction(async q=>{
     const expired=await q("UPDATE attempts SET submitted_at=deadline,grading_status='queued' WHERE submitted_at IS NULL AND deadline<=now() RETURNING id");
     for(const row of expired) await Grading.queue(q,row.id);
@@ -75,9 +78,9 @@ export class Grading implements OnModuleInit,OnModuleDestroy {
    }
    await this.db.query("DELETE FROM documents WHERE kind='announcement' AND (data->>'expiresAt')::timestamptz<=now() AND coalesce(jsonb_array_length(data->'attachments'),0)=0");
    await this.db.query("DELETE FROM documents WHERE kind='browser_ticket' AND (data->>'expiresAt')::bigint<$1",[Date.now()]);
-   await this.db.query('DELETE FROM sessions WHERE expires_at<=now()');
+   await this.db.query(`DELETE FROM sessions s WHERE NOT (${liveSession})`);
    await this.db.query("DELETE FROM request_nonces WHERE created_at<now()-interval '6 minutes'");
-   await this.db.query("DELETE FROM audit WHERE action IN ('security.api_denied','security.anomaly') AND created_at<now()-interval '30 days'");
+   await this.db.query("DELETE FROM audit WHERE action IN ('security.api_denied','security.anomaly','auth.session_ended') AND created_at<now()-interval '30 days'");
    if(Date.now()>=this.nextPrune){
     this.nextPrune=Date.now()+300000;
     if(process.env.GENC_ARCHIVE_URL){
@@ -87,6 +90,7 @@ export class Grading implements OnModuleInit,OnModuleDestroy {
     await this.db.query("DELETE FROM activity_events WHERE created_at<now()-interval '7 days' OR seq <= (SELECT max(seq)-200000 FROM activity_events)");
    }
    await this.db.query("DELETE FROM login_events WHERE created_at<now()-interval '30 days'");
+   await this.db.query('DELETE FROM student_challenges WHERE expires_at<=now()');
    await this.db.query('DELETE FROM password_tokens WHERE expires_at<=now()');
   } catch(e:any){console.error('Background processing failed');} finally {this.busy=false;}
  }

@@ -19,9 +19,10 @@ test('owner sees cross-role evidence and revokes sessions with CSRF and role enf
   const response=await fetch(base+'/api'+path,{method:body?'POST':'GET',headers:{Origin:'http://localhost:3000','Content-Type':'application/json',...(auth?{Cookie:auth.cookie,'x-csrf-token':auth.csrf}:{})},body:body?JSON.stringify(body):undefined});
   return {status:response.status,data:await response.json(),cookie:response.headers.get('set-cookie')?.split(';')[0]};
  }
+ const {superLogin}=await import('./super-login.mjs');
  async function login(account){const r=await request('/auth/demo',null,{account});return {cookie:r.cookie,csrf:r.data.csrf};}
  try{
-  const student=await login('student-cse'),admin=await login('super-admin'),owner=await login('coordinator');
+  const student=await login('student-cse'),admin=await request('/auth/login',null,await superLogin(db)),owner=await login('coordinator');
   assert.equal((await request('/settings/security',student)).status,403);
   assert.equal((await request('/settings/security/alerts',student)).status,403);
   // Let the response-finish audit write settle before inspecting it.

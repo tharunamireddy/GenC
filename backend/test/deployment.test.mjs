@@ -52,8 +52,11 @@ test('automatic mail includes current resets but skips expired links and unrelat
  const db=new Db();await db.onModuleInit();const mail=new Mail(db),originalFetch=globalThis.fetch;
  try{
   await db.put('mail-primary','mail_sender',{email:'sender@example.com',priority:1,enabled:true,dailyLimit:20});
-  for(const [id,subject,age] of [['reset','Set your GenC password',0],['expired','Set your GenC password',31],['invite','Activate your GenC account',0],['old-invite','Activate your GenC account',1441],['certificate','Your GenC certificate is ready',0],['other','Manual notice',0]]){
-   await db.query("INSERT INTO mail_queue(id,recipient,subject,body,created_at) VALUES($1,'student@example.com',$2,'test',now()-$3::int*interval '1 minute')",[id,subject,age]);
+  const {digest}=await import('../dist/security.js');
+  await db.query("INSERT INTO users(id,name,email,roll,role,college_id,password_hash) VALUES('student','Student','student@college.edu','roll','student','test','!')");
+  for(const code of ['reset','invite'])await db.query("INSERT INTO password_tokens(token_hash,user_id,expires_at) VALUES($1,'student',now()+interval '1 hour')",[digest(code)]);
+  for(const [id,subject,age] of [['stale','Set your GenC password',0],['reset','Set your GenC password',0],['expired','Set your GenC password',31],['invite','Activate your GenC account',0],['old-invite','Activate your GenC account',1441],['certificate','Your GenC certificate is ready',0],['other','Manual notice',0]]){
+   await db.query("INSERT INTO mail_queue(id,recipient,subject,body,created_at) VALUES($1,'student@college.edu',$2,$4,now()-$3::int*interval '1 minute')",[id,subject,age,'#reset='+id]);
   }
   mail.configured=()=>true;
   let sends=0;
@@ -79,6 +82,8 @@ test('production rejects demo login and unverified staff sessions even with DEMO
   staff.auth_method='event';
   await assert.rejects(()=>security.session(req),/Sign in again/);
   staff.auth_method='password';
+  await assert.rejects(()=>security.session(req),/administrator sets up/);
+  staff.role=staff.session_role='trainer';
   await assert.rejects(()=>security.session(req),/Sign in again from this browser/);
  }finally{process.env.NODE_ENV='test';process.env.DEMO_MODE='false';}
 });

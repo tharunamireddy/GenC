@@ -46,14 +46,14 @@ export class Seed implements OnModuleInit {
    return;
   }
   const password = await hash(randomBytes(32).toString('hex'), 12);
-  await this.db.put('gnits','college',{name:'G. Narayanamma Institute of Technology & Science',shortName:'GNITS',code:'GNITS',location:'Shaikpet, Hyderabad',type:'For Women',demo:true,accessPolicy:'revoke',modules:['practice','assessments','code','notes','profile'],endDate:'2026-12-19'});
+  await this.db.put('gnits','college',{name:'G. Narayanamma Institute of Technology & Science',shortName:'GNITS',code:'GNITS',location:'Shaikpet, Hyderabad',type:'For Women',demo:true,accessPolicy:'revoke',modules:['practice','assessments','code','notes','profile'],endDate:process.env.NODE_ENV==='test'?'2099-12-19':'2026-12-19'});
   for(const c of catalogue) await this.db.put(c.id,'course',c);
   const staff = [ ['trainer-1','Priya Menon','trainer.java@genc.example','trainer'], ['coordinator','Training Coordinator','coordinator@genc.example','coordinator'], ['super-admin','GenC Administrator','admin@genc.example','super_admin'] ];
   for(const [id,name,email,role] of staff) await this.db.query('INSERT INTO users(id,name,email,roll,role,college_id,password_hash) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,name,email,id.toUpperCase(),role,'gnits',password]);
   const today = new Date();
   for (let b=0;b<mappings.length;b++) {
    const m=mappings[b];
-   await this.db.put(m.id,'class',{...m,trainerIds:m.trainer?[m.trainer]:[],startDate:'2026-11-19',endDate:'2026-12-19',accessPolicy:'inherit',modules:['practice','assessments','code','notes','profile'],schedule:'Mon–Sat · 9:30 AM – 12:30 PM',room:`Lab ${b+1}`,year:'III Year'},m.id);
+   await this.db.put(m.id,'class',{...m,trainerIds:m.trainer?[m.trainer]:[],startDate:'2026-11-19',endDate:process.env.NODE_ENV==='test'?'2099-12-19':'2026-12-19',accessPolicy:'inherit',modules:['practice','assessments','code','notes','profile'],schedule:'Mon–Sat · 9:30 AM – 12:30 PM',room:`Lab ${b+1}`,year:'III Year'},m.id);
    for(let i=0;i<20;i++) {
     const id=`student-${b*20+i+1}`, name=names[b*20+i], roll=`DEMO-${m.branch}-${String(i+1).padStart(3,'0')}`;
     await this.db.query('INSERT INTO users(id,name,email,roll,role,college_id,class_id,password_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,name,i===0?m.email:`${roll.toLowerCase()}@students.example`,roll,'student','gnits',m.id,password]);

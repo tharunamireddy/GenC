@@ -134,7 +134,7 @@ export default function CodeStudio({userId,guided=false,onPythonSuccess}:{userId
     {!autoRefresh&&<button onClick={run}><Play size={14}/>Run preview</button>}
     <button onClick={expandPreview} aria-label={expanded?'Exit full window':'Full window'} title={expanded?'Exit full window':'Full window'}>{expanded?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
    </div></header>
-   {frame?<iframe key={previewVersion} title="Project preview" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={frame}/>:<div className="lab-preview-empty">Run preview to see your page.</div>}
+   {frame?<iframe key={previewVersion} title="Project preview" sandbox="allow-scripts" referrerPolicy="no-referrer" src={'data:text/html;charset=utf-8,'+encodeURIComponent(frame)}/>:<div className="lab-preview-empty">Run preview to see your page.</div>}
    {error&&<ErrorMessage message={error}/>}
   </div>:<>
    <div className="lab-runbar">{(mode==='python'||mode==='javascript')&&<Button variant="secondary" disabled={busy||debug} onClick={()=>{clearOutput();recordActivity('studio.debug');setDebug(true);}}>Debug</Button>}<Button className={guided?'python-guide-run':''} onClick={run} disabled={busy}><Play size={15}/>{busy?'Running…':'Run code'}</Button></div>

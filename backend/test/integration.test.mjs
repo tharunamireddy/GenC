@@ -1,3 +1,4 @@
+import {superLogin} from './super-login.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 process.env.GENC_LOCAL_RUNNER='false';process.env.JUDGE0_URL='';process.env.NODE_ENV='test';process.env.DATA_DIR='memory://';process.env.DEMO_MODE='true';process.env.FRONTEND_ORIGIN='http://localhost:3000';
@@ -8,13 +9,16 @@ const {Grading}=await import('../dist/grading.js');
 const {Mail}=await import('../dist/mail.js');
 test('GenC first increment: authentication, persistence, authorization and demo views',async t=>{
  const app=await createApp();await app.listen(0,'127.0.0.1');const base=await app.getUrl();const db=app.get(Db);
+ process.env.GENC_STUDENT_OTP_KEY='ab'.repeat(32);
+ let deliveredCode;
+ app.get(Mail).sendVerification=async(_,code)=>{deliveredCode=code;};
  async function request(path,{body,cookie,csrf,origin='http://localhost:3000'}={}){const r=await fetch(`${base}/api${path}`,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json',Origin:origin}:{}),...(cookie?{Cookie:cookie}:{}),...(csrf?{'x-csrf-token':csrf}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0],headers:r.headers};}
  try{
  await t.test('health and seed totals',async()=>{assert.equal((await request('/health')).status,200);assert.equal((await db.query("SELECT count(*)::int AS n FROM users WHERE role='student'"))[0].n,60);assert.equal((await db.docs('class')).length,3);});
  await t.test('private endpoints require a session',async()=>assert.equal((await request('/bootstrap')).status,401));
  const cse=await request('/auth/demo',{body:{account:'student-cse'}});const cookie=cse.cookie,csrf=cse.data.csrf;
  await t.test('HttpOnly cookie and requested test account',async()=>{assert.equal(cse.status,201);assert.equal(cse.data.user.email,'tharun1622679@gmail.com');assert.match(cse.headers.get('set-cookie'),/HttpOnly/i);assert.match(cse.headers.get('set-cookie'),/SameSite=Strict/i);});
- await t.test('student bootstrap is scoped and strips hidden answers',async()=>{const {data,status}=await request('/bootstrap',{cookie});assert.equal(status,200);assert.equal(data.classes.length,1);assert.equal(data.classes[0].branch,'CSE');assert.equal(data.students.length,0);assert.equal(data.questions.length,632);assert.equal(data.leaderboard.length,60);for(const q of [...data.questions,...data.assessments.flatMap(a=>a.questions)]){assert.ok(!Object.hasOwn(q,'tests'));assert.ok(!Object.hasOwn(q,'answer'));}assert.ok(!JSON.stringify(data).includes('password_hash'));});
+ await t.test('student bootstrap is scoped and strips hidden answers',async()=>{const {data,status}=await request('/bootstrap',{cookie});assert.equal(status,200);assert.equal(data.classes.length,1);assert.equal(data.classes[0].branch,'CSE');assert.equal(data.students.length,0);assert.equal(data.questions.length,632);assert.equal(data.leaderboard.length,20);assert.ok(data.leaderboard.every(r=>r.classId==="cse-a"));for(const q of [...data.questions,...data.assessments.flatMap(a=>a.questions)]){assert.ok(!Object.hasOwn(q,'tests'));assert.ok(!Object.hasOwn(q,'answer'));}assert.ok(!JSON.stringify(data).includes('password_hash'));});
  await t.test('cross-class access denied',async()=>{assert.equal((await request('/classes/it-a',{cookie})).status,403);const own=await request('/classes/cse-a',{cookie});assert.equal(own.data.students.length,1);});
  await t.test('all three branch addresses are mapped',async()=>{for(const [account,email]of [['student-it','reddyreddy43051@gmail.com'],['student-ece','reddyreddy43053@gmail.com']]){const r=await request('/auth/demo',{body:{account}});assert.equal(r.data.user.email,email);}});
  await t.test('trainer only sees assigned class roster',async()=>{const r=await request('/auth/demo',{body:{account:'trainer'}});const b=await request('/bootstrap',{cookie:r.cookie});assert.equal(b.data.students.length,20);assert.equal(b.data.classes.length,1);assert.equal((await request('/classes/it-a',{cookie:r.cookie})).status,403);});
@@ -309,7 +313,7 @@ test('GenC first increment: authentication, persistence, authorization and demo 
   assert.equal((await request(path,{cookie,csrf,body})).status,403);
   assert.equal((await request(path,{cookie:trainer.cookie,csrf:trainer.data.csrf,body})).status,403);
   assert.equal((await request(path,{...auth,body:{...body,time:'13:00'}})).status,400);
-  assert.equal((await request(path,{...auth,body:{...body,date:'2027-01-01'}})).status,400);
+  assert.equal((await request(path,{...auth,body:{...body,date:'2100-01-01'}})).status,400);
   const first=await request(path,{...auth,body});assert.equal(first.status,201);const {id}=first.data;
   assert.deepEqual((await request(path,{...auth,body})).data,{id});
   const update={...spec,action:'update',revision:0,id,room:'Lab 4'};
@@ -341,7 +345,8 @@ test('GenC first increment: authentication, persistence, authorization and demo 
  });
  await t.test('settings restricts permissions, creates trainers and updates class access',async()=>{
   const coord=await request('/auth/demo',{body:{account:'coordinator'}}),auth={cookie:coord.cookie,csrf:coord.data.csrf};
-  const admin=await request('/auth/demo',{body:{account:'super-admin'}}),root={cookie:admin.cookie,csrf:admin.data.csrf};
+  assert.equal((await request('/auth/demo',{body:{account:'super-admin'}})).status,401);
+  const admin=await request('/auth/login',{body:await superLogin(db)}),root={cookie:admin.cookie,csrf:admin.data.csrf};
   assert.equal((await request('/settings',{cookie})).status,403);
   const created=await request('/settings/trainers',{...auth,body:{name:'Trainer Review',email:'trainer.review@example.test',batch:'cse-a'}});
   assert.equal(created.status,201);assert.ok(created.data.activationUrl);
@@ -350,13 +355,20 @@ test('GenC first increment: authentication, persistence, authorization and demo 
   assert.equal((await request('/settings/batches/cse-a',{...auth,body:input})).status,409);
   assert.equal((await request('/settings/coordinators/coordinator',{...auth,body:{}})).status,403);
   const current=(await request('/settings',root)).data.coordinators.find(c=>c.id==='coordinator');
+  async function refreshCoordinator(){
+   const fresh=await request('/auth/demo',{body:{account:'coordinator'}});
+   Object.assign(auth,{cookie:fresh.cookie,csrf:fresh.data.csrf});
+  }
   const patch={expected:current.permissions,modules:{settings:false,assessments:false},classIds:['cse-a']};
   assert.equal((await request('/settings/coordinators/coordinator',{...root,body:patch})).status,201);
+  assert.equal((await request('/settings',auth)).status,401);
+  await refreshCoordinator();
   assert.equal((await request('/settings',auth)).status,403);
   assert.equal((await request('/authoring/cse-a/papers',auth)).status,403);
   assert.equal((await request('/classes/it-a',auth)).status,403);
   const updated=(await request('/settings',root)).data.coordinators.find(c=>c.id==='coordinator');
   assert.equal((await request('/settings/coordinators/coordinator',{...root,body:{expected:updated.permissions,modules:{settings:true,assessments:true},classIds:null}})).status,201);
+  await refreshCoordinator();
   const sender=(await request('/settings',auth)).data.mail.senders.find(s=>s.id==='mail-secondary');
   assert.equal((await request('/settings/senders/mail-secondary',{...auth,body:{enabled:false,dailyLimit:20,revision:sender.revision||0}})).status,201);
   assert.equal((await request('/settings',auth)).data.mail.senders.find(s=>s.id==='mail-secondary').enabled,false);
@@ -422,16 +434,28 @@ test('GenC first increment: authentication, persistence, authorization and demo 
   assert.equal((await send(route,{mode:'import',rows})).data.count,3);assert.equal((await send(route,{mode:'import',rows})).status,409);
   const roster=(await request('/onboarding/batches/'+bid,auth)).data;assert.equal(roster.filter(s=>!s.activated).length,3);
   const [old]=await db.query('SELECT body FROM mail_queue WHERE recipient=$1',[rows[0].email]);
-  const invited=await send('students/'+roster[0].id+'/invite',{});const token=new URL(invited.data.previewUrl).searchParams.get('reset');
+  assert.equal((await send('students/'+roster[0].id+'/invite',{})).status,429);
+  await db.query("UPDATE password_tokens SET expires_at=now()-interval '1 second' WHERE user_id=$1",[roster[0].id]);
+  const invited=await send('students/'+roster[0].id+'/invite',{});const token=new URLSearchParams(new URL(invited.data.previewUrl).hash.slice(1)).get('reset');
   const password='Onboarding-Review-2026';
   assert.equal((await request('/auth/password/reset',{body:{token:old.body.match(/reset=([^\s]+)/)[1],password}})).status,400);
   assert.equal((await request('/auth/password/reset',{body:{token,password}})).status,201);
   assert.equal((await request('/auth/password/reset',{body:{token,password}})).status,400);
-  const login=await request('/auth/login',{body:{email:rows[0].roll,password}});
+  const pending=await request('/auth/login',{body:{email:rows[0].roll,password}});
+  assert(!pending.cookie);
+  const login=await request('/auth/student/verify',{body:{challenge:pending.data.challenge,code:deliveredCode}});
   const student=(await request('/bootstrap',{cookie:login.cookie})).data;assert.equal(student.classes[0].course,'Python + DSA');assert.equal(student.college.name,college.name);assert.equal(student.questions.length,632);
+  assert.match(login.headers.get('set-cookie'),/Max-Age=604800(?:;|$)/);
+  const logout=await request('/auth/logout',{cookie:login.cookie,csrf:login.data.csrf,body:{}});
+  assert.equal(logout.data.ok,true);
+  assert.equal((await request('/auth/me',{cookie:login.cookie})).data.user,null);
+  assert.equal((await request('/bootstrap',{cookie:login.cookie})).status,401);
   const attendance=await request('/attendance/'+bid+'/2026-11-19/daily',{cookie:trainer.cookie});assert.equal(attendance.data.roster.length,3);
   assert.equal((await request('/onboarding/batches/'+bid,auth)).data.filter(s=>s.activated).length,1);
   await db.query("UPDATE users SET permissions=$1 WHERE id='coordinator'",[JSON.stringify({collegeIds:['gnits']})]);
+  assert.equal((await request('/onboarding',auth)).status,401);
+  const scopedCoordinator=await request('/auth/demo',{body:{account:'coordinator'}});
+  Object.assign(auth,{cookie:scopedCoordinator.cookie,csrf:scopedCoordinator.data.csrf});
   assert.ok(!(await request('/onboarding',auth)).data.batches.some(b=>b.id==='codevita-test-batch'));
   assert.equal((await request('/onboarding/batches/'+bid,auth)).status,403);assert.equal((await send('batches',paper)).status,403);
  });

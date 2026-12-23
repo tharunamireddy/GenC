@@ -27,7 +27,7 @@ export class AnnouncementUploadGuard implements CanActivate {
  async canActivate(context:ExecutionContext){
   const req=context.switchToHttp().getRequest<Request>();
   const user=await this.security.session(req,true),batch=String(req.params.batch);
-  if(user.role!=='trainer'&&!(batch==='gnits-java-event-20261201'&&user.role==='coordinator'))this.security.admin(user,'announcements');
+  if(user.role!=='trainer')this.security.admin(user,'announcements');
   await this.security.classAccess(user,batch,'notes');
   return true;
  }
@@ -38,7 +38,7 @@ export class Classroom {
  constructor(@Inject(Db) private db:Db,@Inject(Security) private security:Security,@Inject(Files) private files:Files){}
  private async access(req:Request,batch:string,module:'practice'|'notes',write=false){
   const user=await this.security.session(req,write);
-  if(write && user.role!=='trainer' && !(module==='notes'&&batch==='gnits-java-event-20261201'&&user.role==='coordinator'))this.security.admin(user,module==='notes'?'announcements':'assessments');
+  if(write && user.role!=='trainer')this.security.admin(user,module==='notes'?'announcements':'assessments');
   const group=await this.security.classAccess(user,batch,module);
   return {user,group};
  }

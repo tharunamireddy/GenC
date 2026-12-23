@@ -21,7 +21,8 @@ test('event gate, full rolls, repeat login expiry, account isolation and coordin
   const [u]=await db.query('SELECT * FROM users WHERE id=$1',[first.user.id]);const expiry=u.permissions.eventExpiresAt;
   Date.now=()=>EVENT_START+2*3600000;const secondGate=await event.code({code:'QTS162'});const second=await event.join({...secondGate,name:'Do not overwrite',roll:'23251A0501'},res);assert.equal(second.user.id,first.user.id);assert.equal(second.user.name,'Event Student');
   const sessions=await db.query('SELECT expires_at FROM sessions WHERE user_id=$1',[first.user.id]);assert(sessions.every(s=>new Date(s.expires_at).toISOString()===expiry));
-  const coordinator={role:'coordinator',permissions:{classIds:['cse-a']}};assert((await security.classes(coordinator)).some(c=>c.id===EVENT_CLASS));
+  const coordinator={role:'coordinator',permissions:{classIds:['cse-a']}};assert(!(await security.classes(coordinator)).some(c=>c.id===EVENT_CLASS));
+  assert((await security.classes({role:'coordinator',permissions:{classIds:[EVENT_CLASS]}})).some(c=>c.id===EVENT_CLASS));
   await assert.rejects(()=>event.join({...secondGate,name:'Existing',roll:'DEMO-CSE-001'},res));
   Date.now=()=>EVENT_START+14*3600000;const third=await event.code({code:'QTS162'});await assert.rejects(()=>event.join({...third,name:'Event Student',roll:'23251A0501'},res));
   Date.now=()=>EVENT_START+24*3600000;await assert.rejects(()=>event.code({code:'QTS162'}));

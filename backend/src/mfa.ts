@@ -2,10 +2,10 @@ import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {UnauthorizedException} from '@nestjs/common';
 import type {Db} from './db';
 
-export const requiredMfa=(role:string)=>role!=='student'&&!!process.env.GENC_STAFF_TOTP;
+export const requiredMfa=(role:string)=>role==='super_admin'||(role!=='student'&&!!process.env.GENC_STAFF_TOTP);
 export function staffKey(id:string):string{
  let values;
- try{values=JSON.parse(process.env.GENC_STAFF_TOTP||'{}');}catch{}
+ try{values=JSON.parse(process.env.GENC_STAFF_TOTP||process.env.GENC_SUPER_ADMIN_TOTP||'{}');}catch{}
  const secret=values&&Object.hasOwn(values,id)&&values[id];
  if(typeof secret!=='string'||!/^[A-Z2-7]{32}$/.test(secret)||Object.values(values).filter(v=>v===secret).length!==1)
   throw new UnauthorizedException('Sign in again after an administrator sets up your authenticator.');

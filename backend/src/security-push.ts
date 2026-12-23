@@ -1,3 +1,4 @@
+import {outbound} from './outbound';
 import {createECDH,createHash,randomUUID} from 'node:crypto';
 import {generateRequestDetails} from 'web-push';
 import {z} from 'zod';
@@ -40,7 +41,7 @@ export async function enrollDevice(db:Db,userId:string,body:unknown){
  });
 }
 
-export async function deliverPush(db:Db,transport=fetch){
+export async function deliverPush(db:Db,transport=outbound){
  const vapidDetails=pushConfig();
  if(!vapidDetails)return;
  const lease=randomUUID();

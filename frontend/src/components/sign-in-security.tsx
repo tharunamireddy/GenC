@@ -4,10 +4,11 @@ import {SecurityDevices} from './security-devices';
 import {ActivityHistory} from './activity-history';
 import {api,post} from '@/lib/api';
 import {Button,ErrorMessage} from './ui';
-type SignIn={id:string;session_id:string;name:string;roll:string;role:string;ip:string|null;reported_ip:string|null;ip_source:string;agent:string|null;created_at:string;active:boolean;suspicious:boolean;exempt:boolean};
+type SignIn={id:string;session_id:string;name:string;roll:string;role:string;ip:string|null;reported_ip:string|null;ip_source:string;agent:string|null;created_at:string;active:boolean;expired?:string;suspicious:boolean;exempt:boolean};
 type SecurityAlert={id:string;actor_id:string;name:string|null;roll:string|null;created_at:string;data:{requestId?:string;status:number;method:string;route:string;role:string|null;ip:string|null;reportedIp:string|null}};
 type Finding={id:string;target_id:string;name:string|null;roll:string|null;data:{latest:string;rule:string;hits:number}};
 const rules:Record<string,string>={
+ anonymizer:'Known anonymizer network',staff_network_denied:'Staff network denied',feed_unavailable:'Network feed refresh failed',
  failed_login:'Failed sign-ins in 5 minutes',permission_denied:'Denied requests in 2 minutes',
  restricted_area:'Student denied access to staff tools',rapid_credit:'Distinct practice credits in 5 minutes',
  staff_changes:'Sensitive account changes in 5 minutes',staff_networks:'Staff sign-in addresses in 10 minutes',
@@ -68,6 +69,6 @@ export function SignInSecurity(){
  <div className="table-wrap"><table><thead><tr><th>Account</th><th>Time</th><th>Network</th><th>Device</th><th>Review</th></tr></thead><tbody>{rows.map(row=><tr key={row.id}>
  <td>{row.name}<small>{row.roll} · {row.role}</small><small title={row.session_id}>Session {row.session_id.slice(0,8)}</small></td><td>{new Date(row.created_at).toLocaleString()}</td>
  <td>{row.ip||'Unavailable'}<small>{row.ip_source==='trusted_proxy'?'Trusted proxy resolution':'Connection address'}</small>{row.reported_ip&&<small>Reported IP {row.reported_ip}</small>}</td>
- <td>{row.agent||'Unavailable'}</td><td>{row.exempt?'Owner exemption':row.suspicious?'Cross-role network match':'No cross-role match'}<br/>{row.active?<Button disabled={busy} variant="secondary" onClick={()=>void revoke(row)}>Revoke session</Button>:'Session ended'}<br/><Button disabled={busy} variant="secondary" onClick={()=>void revoke(row,true)}>Sign out all devices</Button></td>
+ <td>{row.agent||'Unavailable'}</td><td>{row.exempt?'Owner exemption':row.suspicious?'Cross-role network match':'No cross-role match'}<br/>{row.active?<Button disabled={busy} variant="secondary" onClick={()=>void revoke(row)}>Revoke session</Button>:row.expired==='true'?'Session expired':'Session ended'}<br/><Button disabled={busy} variant="secondary" onClick={()=>void revoke(row,true)}>Sign out all devices</Button></td>
  </tr>)}</tbody></table></div>{!rows.length&&<p>No recorded sign-ins yet.</p>}</section>;
 }

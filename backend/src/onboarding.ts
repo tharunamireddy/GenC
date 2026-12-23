@@ -30,7 +30,7 @@ export class Onboarding{
  @Post('colleges')async college(@Req() req:Request,@Body() body:unknown){
   const actor=await this.staff(req,true),scope=this.scopes(actor);
   if(scope.collegeIds?.length||scope.classIds?.length)throw new ForbiddenException('College creation requires unrestricted college access.');
-  const input=z.object({name,code,location:name}).parse(body),id=input.code.toLowerCase();
+  const input=z.object({name,code,location:name}).strict().parse(body),id=input.code.toLowerCase();
   return this.db.transaction(async q=>{
   const added=await q("INSERT INTO documents(id,kind,college_id,data) VALUES($1,'college',$1,$2) ON CONFLICT DO NOTHING RETURNING id",[id,JSON.stringify({...input,shortName:input.code,accessPolicy:'revoke'})]);
   if(!added.length)throw new ConflictException('This code is already in use.');
@@ -40,7 +40,7 @@ export class Onboarding{
  }
  @Post('batches')async batch(@Req() req:Request,@Body() body:unknown){
   const actor=await this.staff(req,true),scope=this.scopes(actor);
-  const input=z.object({collegeId:name,courseId:name,trainerId:name,branch:code,name,startDate:z.iso.date(),endDate:z.iso.date()}).parse(body);
+  const input=z.object({collegeId:name,courseId:name,trainerId:name,branch:code,name,startDate:z.iso.date(),endDate:z.iso.date()}).strict().parse(body);
   if(scope.classIds?.length||(scope.collegeIds?.length&&!scope.collegeIds.includes(input.collegeId)))throw new ForbiddenException();
   if(input.endDate<input.startDate)throw new BadRequestException('End date precedes start date.');
   const college=await this.db.doc(input.collegeId),course=await this.db.doc(input.courseId);
@@ -71,6 +71,7 @@ export class Onboarding{
   return input.map((row,i)=>{
    const parsed=student.safeParse(row),issues:string[]=[];
    if(!parsed.success)issues.push('Check '+parsed.error.issues.map(v=>v.path.join('.')).join(', '));
+   if(/\.(invalid|example|localhost)$/i.test(emails[i])||(process.env.NODE_ENV==='production'&&/(?:\.test|@example\.(net|org|com))$/i.test(emails[i])))issues.push('Provide a real student email');
    if(dupEmails.has(emails[i])||registeredEmails.has(emails[i]))issues.push('Duplicate email');
    if(dupRolls.has(rolls[i])||registeredRolls.has(rolls[i]))issues.push('Duplicate roll number');
    return {...(parsed.success?parsed.data:row),issues};
@@ -79,7 +80,7 @@ export class Onboarding{
  @Post('batches/:id/students')async import(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
   const staff=await this.staff(req,true);
   const group=await this.security.classAccess(staff,id);
-  const input=z.object({mode:z.enum(['preview','import']),rows}).parse(body);
+  const input=z.object({mode:z.enum(['preview','import']),rows}).strict().parse(body);
   if(input.mode==='preview')return {rows:await this.validate(this.db.query,input.rows)};
   return this.db.transaction(async q=>{
    await q('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE');
@@ -96,7 +97,7 @@ export class Onboarding{
  }
  @Post('students/:id/initial-password')async initialPassword(@Req() req:Request,@Param('id') id:string,@Body() body:unknown){
   const staff=await this.staff(req,true);
-  const {password}=z.object({password:z.string().min(12).max(72)}).parse(body);
+  const {password}=z.object({password:z.string().min(12).max(72)}).strict().parse(body);
   const [student]=await this.db.query("SELECT class_id,roll FROM users WHERE id=$1 AND role='student'",[id]);
   if(!student)throw new NotFoundException();
   await this.security.classAccess(staff,student.class_id);

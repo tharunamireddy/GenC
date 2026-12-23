@@ -9,10 +9,17 @@ import {Settings} from '../dist/settings.js';
 
 test('production browser binding, single login, revocation and containment',async t=>{
  Object.assign(process.env,{NODE_ENV:'test',DATA_DIR:'memory://',DATABASE_URL:'',GENC_STAFF_TOTP:''});
- const db=new Db(),security=new Security(db);
+ process.env.GENC_STUDENT_OTP_KEY='ab'.repeat(32);
+ let code;
+ const db=new Db(),security=new Security(db,{sendVerification:async(_,c)=>{code=c;}});
+ async function complete(pending){
+  const result=await pending;
+  if(!result.studentOtp)return result;
+  return security.verifyStudent({challenge:result.challenge,code},response,{get:()=>undefined,socket:{},headers:{'x-genc-key':key}});
+ }
  t.after(()=>db.onModuleDestroy());
  await db.query(`INSERT INTO users(id,email,roll,name,role,college_id,password_hash)
- VALUES ('learner','one@example.test','roll','Learner','student','school',$1),
+ VALUES ('learner','one@synthetic.university.edu','roll','Learner','student','school',$1),
  ('owner','two@example.test','owner','Owner','super_admin','school',$1)`,[await hash('fixture',4)]);
  process.env.NODE_ENV='production';
  const {subtle}=webcrypto;
@@ -31,7 +38,7 @@ test('production browser binding, single login, revocation and containment',asyn
   return {cookies,originalUrl:path,method,headers:{'x-csrf-token':csrf,'x-genc-proof':[time,nonce,Buffer.from(sig).toString('base64url')].join('.')}};
  }
  await assert.rejects(security.login('roll','fixture',response),/Sign in again/);
- await login('roll');
+ await complete(login('roll'));
  const good=await request();
  const learner=await security.session(good);
  assert.equal(learner.id,'learner');
@@ -41,10 +48,14 @@ test('production browser binding, single login, revocation and containment',asyn
  await assert.rejects(security.session({...await request(),originalUrl:'/api/other'}),/Sign in again/);
  await assert.rejects(security.session(await request('wrong'),true),/Refresh/);
  const previous=await request();
- await login('roll');
+ await complete(login('roll'));
  await assert.rejects(security.session(previous),/expired/);
  const current=await request();
- const owner=await login('owner');
+ const {totp}=await import('../dist/mfa.js');
+ const seed='A'.repeat(32);
+ process.env.GENC_SUPER_ADMIN_TOTP=JSON.stringify({owner:seed});
+ assert.deepEqual(await login('owner'),{mfaRequired:true});
+ const owner=await security.login('owner','fixture',response,{get:()=>undefined,socket:{},headers:{'x-genc-key':key}},totp(seed,Math.floor(Date.now()/30000)));
  const settings=new Settings(db,security);
  const revoked=await settings.revokeSignIn(await request(owner.csrf),{sessionId:learner.session_ref,account:true});
  assert.equal(revoked.revoked,1);
@@ -55,7 +66,8 @@ test('production browser binding, single login, revocation and containment',asyn
  const rosterLogin=()=>security.login('roll','roll',response,{get:()=>undefined,socket:{},headers:{'x-genc-key':key}});
  for(const college of ['srmist-ramapuram','svcet']){
   await db.query("UPDATE users SET college_id=$1 WHERE id='learner'",[college]);
-  assert.equal((await rosterLogin()).user.id,'learner');
+  await db.query("DELETE FROM request_limits");
+  assert.equal((await complete(rosterLogin())).user.id,'learner');
   assert.equal((await security.session(await request())).college_id,college);
  }
  await db.query("UPDATE users SET active=false WHERE id='learner'");

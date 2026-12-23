@@ -1,3 +1,4 @@
+import {outbound} from './outbound';
 import {createHash,createHmac} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
 import type {Db} from './db';
@@ -77,7 +78,7 @@ export class Archive {
   const body=gzipSync(JSON.stringify(events));
   const id=createHash('sha256').update(body).digest('hex'),time=String(Date.now());
   const signature=createHmac('sha256',key).update('v1:'+time+':'+id).digest('hex');
-  const res=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+  const res=await outbound(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
    headers:{'Content-Type':'application/octet-stream','X-Time':time,'X-Signature':signature},body:new Uint8Array(body)});
   if(res.status!==201||res.headers.get('X-Receipt')!==id)throw Error('Missing archive receipt');
   await this.db.query('DELETE FROM genc_export_queue WHERE seq=ANY($1::bigint[])',[rows.map(r=>r.cursor)]);

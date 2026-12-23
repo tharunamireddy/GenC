@@ -1,3 +1,4 @@
+import {boundaries,scope,lockActor} from './boundaries';
 import {archiveConfig,ARCHIVE_SCHEMA} from './archive';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
@@ -72,6 +73,14 @@ CREATE INDEX IF NOT EXISTS attempts_user ON attempts(user_id,assessment_id);
 CREATE TABLE IF NOT EXISTS password_tokens (
  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at TIMESTAMPTZ NOT NULL
 );
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_visit_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE users ADD COLUMN IF NOT EXISTS inactive_at timestamptz;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS guide_seen_at timestamptz;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS archive_digest text;
+CREATE INDEX IF NOT EXISTS students_visit ON users(last_visit_at) WHERE active AND role='student';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS student_reset_at timestamptz;
+ALTER TABLE password_tokens ADD COLUMN IF NOT EXISTS pending_email text;
+ALTER TABLE password_tokens ADD COLUMN IF NOT EXISTS requested_at timestamptz DEFAULT now();
 ALTER TABLE password_tokens ADD COLUMN IF NOT EXISTS challenge TEXT;
 ALTER TABLE password_tokens ADD COLUMN IF NOT EXISTS otp_hash TEXT;
 ALTER TABLE password_tokens ADD COLUMN IF NOT EXISTS failed_codes INT NOT NULL DEFAULT 0;
@@ -150,7 +159,7 @@ END $guard$;
 CREATE OR REPLACE TRIGGER activity_no_edit BEFORE UPDATE OR TRUNCATE ON activity_events
  FOR EACH STATEMENT EXECUTE FUNCTION genc_block_activity_edit();
 ALTER TABLE jobs ENABLE ROW LEVEL SECURITY;
-`;
+${boundaries}`;
 
 @Injectable()
 export class Db implements OnModuleInit, OnModuleDestroy {
@@ -173,14 +182,28 @@ export class Db implements OnModuleInit, OnModuleDestroy {
     const schema=SCHEMA+(archiveConfig()?ARCHIVE_SCHEMA:`
       DROP TRIGGER IF EXISTS genc_export_activity ON activity_events;
       DROP TRIGGER IF EXISTS genc_export_audit ON audit;`);
+    if (this.pool && process.env.GENC_RUNTIME_ONLY==='1'){
+      const result=await this.pool.query(`SELECT 1 FROM pg_roles WHERE rolname=current_user
+        AND NOT rolsuper AND NOT rolbypassrls AND pg_has_role(current_user,'genc_runtime','member')
+        AND NOT has_table_privilege(current_user,'audit','UPDATE')
+        AND NOT has_table_privilege(current_user,'users','DELETE')`);
+      if(!result.rowCount)throw new Error('Use a restricted GenC runtime login');
+      await this.pool.query('SELECT u.last_visit_at,u.inactive_at,u.guide_seen_at,u.archive_digest,u.student_reset_at,t.pending_email,t.requested_at FROM users u,password_tokens t LIMIT 0');
+      await this.pool.query('SELECT last_seen,started_at FROM sessions,request_limits,network_feeds,student_challenges LIMIT 0');
+      return;
+    }
     if (this.pool) await this.pool.query(schema); else await this.local!.exec(schema);
   }
   query: Query = async <T = any>(sql: string, params: any[] = []) => {
     await this.ensure();
+    if (scope.getStore()?.session && !/^\s*SELECT\b/i.test(sql))
+      return this.transaction(q=>q<T>(sql,params));
     if (this.pool) return (await this.pool.query(sql, params)).rows as T[];
     return (await this.local!.query<T>(sql, params)).rows;
   };
-  async transaction<T>(fn: (q: Query) => Promise<T>): Promise<T> {
+  async transaction<T>(work: (q: Query) => Promise<T>): Promise<T> {
+    const id=scope.getStore()?.session;
+    const fn=async(q:Query)=>{if(id)await lockActor(q,id);return work(q);};
     await this.ensure();
     if (this.pool) {
       const client: PoolClient = await this.pool.connect();
