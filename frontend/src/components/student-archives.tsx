@@ -40,7 +40,7 @@ export function StudentArchives(){
  }
  return <section className="panel">
   <h2>Inactive students ({rows.length})</h2>
-  <p>Sign-in stops after 15 consecutive days away. Export the encrypted backup, then select the saved file to remove the student’s records.</p>
+  <p>The 15-day inactivity period starts after the batch ends. Export the encrypted backup, then select the saved file to remove the student’s records.</p>
   <input hidden ref={input} type="file" accept=".genc" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)upload(f);}}/>
   <div style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'center'}}>
    <input type="search" aria-label="Find inactive students" placeholder="Name or roll number" value={search} onChange={e=>setSearch(e.target.value)}/>

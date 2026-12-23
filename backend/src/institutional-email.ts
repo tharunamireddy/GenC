@@ -10,7 +10,8 @@ export function approvedMailbox(u:any,email:string){
  const roll=u.roll.toLowerCase();
  if(!Object.hasOwn(imports,u.college_id)||!placeholder(u)||
     u.email.toLowerCase()!==roll+'@'+imports[u.college_id])return false;
- const domain=process.env[u.college_id==='svcet'?'GENC_SVCET_STUDENT_DOMAIN':'GENC_SRMIST_STUDENT_DOMAIN']?.trim().toLowerCase();
+ if(u.college_id==='svcet')return mailbox(email)&&email.split('@')[0]===roll;
+ const domain=process.env.GENC_SRMIST_STUDENT_DOMAIN?.trim().toLowerCase();
  return !!domain&&/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain)&&
   !/\.(invalid|example|localhost|test)$/.test(domain)&&email===roll+'@'+domain;
 }
@@ -32,4 +33,13 @@ export async function acceptsMail(email:string,lookup=(domain:string)=>resolver.
   if(e.code==='ENOTFOUND'||e.code==='ENODATA')return false;
   throw e;
  }
+}
+
+// A public roll number alone cannot authorize binding an arbitrary mailbox.
+export function verifiedSvcetAddress(roll:string,email:string){
+ const key=roll.toUpperCase();
+ try{
+  const roster=JSON.parse(process.env.GENC_SVCET_VERIFIED_EMAILS||'{}');
+  return Object.hasOwn(roster,key)&&typeof roster[key]==='string'&&roster[key].trim().toLowerCase()===email;
+ }catch{return false;}
 }

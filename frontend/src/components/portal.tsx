@@ -43,7 +43,7 @@ export default function Portal({user,onLogout}:{user:User,onLogout:(origin:Rippl
  const ready=!!data;
  useEffect(()=>{
   if(!ready||!student)return;
-  notify('Your current login will be permanently removed after 15 consecutive days of inactivity. Your administrator can restore your learning records.');
+  notify('After your batch ends, 15 consecutive days of inactivity will disable your login. Your learning records will be retained.');
   if(guideEnabled)void post('/profile/compiler-guide',{}).then(r=>{if(r.show)setPythonGuide('welcome');}).catch(()=>{});
  },[ready,student,user.id,guideEnabled,notify]);
  const manageCoding=['coordinator','super_admin'].includes(user.role)&&(user.role==='super_admin'||user.permissions?.assessments!==false);

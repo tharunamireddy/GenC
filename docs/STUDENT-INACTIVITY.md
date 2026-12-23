@@ -9,7 +9,7 @@
 
 ## Policy
 
-Seven-day sessions remain separate. Sign-in and authenticated portal use refresh the 360-hour deadline, with activity writes limited to once a minute. Heartbeats, failed login, email requests and logout do not renew it. Inactive accounts fail authentication even if the background worker sleeps. The worker normally disables logins within five minutes of expiry and clears existing secrets and sessions. Other suspensions and shorter event access still apply. Accounts that have never logged in also expire. Existing SVCET students may see the compiler reminder once after rollout because earlier displays were not recorded.
+During training the inactivity rule cannot disable login or purge an archive. Count 360 hours from the later of the last visit and batch completion. Explicit completion uses completedAt. Scheduled completion uses midnight in India after the last teaching day. A missing class or missing completion schedule keeps the account out of automatic expiry. Seven-day sessions remain separate. Sign-in and authenticated portal use refresh the 360-hour deadline, with activity writes limited to once a minute. Heartbeats, failed login, email requests and logout do not renew it. Inactive accounts fail authentication even if the background worker sleeps. The worker normally disables logins within five minutes of expiry and clears existing secrets and sessions. Other suspensions and shorter event access still apply. Accounts that have never logged in also expire. Existing SVCET students may see the compiler reminder once after rollout because earlier displays were not recorded.
 
 ## Super admin → Overview → Inactive students
 

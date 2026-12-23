@@ -32,6 +32,13 @@ test('inactive students are locked, exported, removed and safely restored',async
  assert.equal(one.challenge,two.challenge);
  assert.equal((await db.query('SELECT id FROM mail_queue')).length,1);
  await db.query("UPDATE users SET last_visit_at=now()-interval '360 hours' WHERE id='a'");
+ for(const data of [{},{endDate:'2099-01-01'},{completedAt:new Date(Date.now()-14*86400000).toISOString()}]){
+  await db.put('group','class',data,'group',null,'svcet');
+  await expireStudents(db);
+  assert.equal((await db.query("SELECT active FROM users WHERE id='a'"))[0].active,true);
+  assert.equal((await login()).challenge,pending.challenge);
+ }
+ await db.put('group','class',{endDate:'2020-01-01'},'group',null,'svcet');
  await assert.rejects(login());
  await assert.rejects(security.studentOtp.verify({challenge:pending.challenge,code:messages[0][1]},''));
  await expireStudents(db);

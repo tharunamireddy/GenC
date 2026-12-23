@@ -25,6 +25,8 @@ export class StudentOtp {
   const {email,password}=z.object({email:z.string().trim().toLowerCase().pipe(z.email().max(254)),password:z.string().min(1).max(128)}).strict().parse(body);
   if(!await consume(this.db,[['email-password:'+user.id,5]]))throw limited();
   if(!await compare(password,user.password_hash))throw new BadRequestException('Check your current password.');
+  if(user.college_id==='svcet'&&email.split('@')[0]!==user.roll.toLowerCase())
+   throw new BadRequestException('Use exactly your roll number before @.');
   if(email===user.email.toLowerCase())throw new BadRequestException('Enter a different email.');
   return this.issue(user,'email',email,user.session_ref);
  }

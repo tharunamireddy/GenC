@@ -65,7 +65,7 @@ test('student email authentication and mailbox ownership',async t=>{
  const session=results.find(r=>r.cookie);
  assert(session.csrf);
  assert.equal((await verify(third,current)).status,401);
- const email='new@example.test',change='/profile/email/request',confirm='/profile/email/verify';
+ const email='roll1@new.test',change='/profile/email/request',confirm='/profile/email/verify';
  assert.equal((await post(change,{email,password})).status,401);
  assert.equal((await post(change,{email,password},{...session,csrf:'bad'})).status,403);
  assert.equal((await post(change,{email,password:'bad'},session)).status,400);
@@ -125,7 +125,7 @@ test('institutional enrollment keeps the existing identity, requires two distinc
  const inbox=[];
  const security=new Security(db,{sendVerification:async(email,code,purpose)=>inbox.push({email,code,purpose})});
  for(const [school,domain,suffix,roll] of [['srmist-ramapuram','srmist.edu.in','students.srmist.invalid','EXAMPLEA'],['svcet','svcet.edu.in','svcet.invalid','EXAMPLEB']]){
-  const env=school==='svcet'?'GENC_SVCET_STUDENT_DOMAIN':'GENC_SRMIST_STUDENT_DOMAIN';
+  const env=school==='svcet'?'GENC_SVCET_VERIFIED_EMAILS':'GENC_SRMIST_STUDENT_DOMAIN';
   const id=randomUUID(),old=roll.toLowerCase()+'@'+suffix,email=roll.toLowerCase()+'@'+domain;
   const fresh='new password '+roll;
   await db.query("INSERT INTO users(id,email,name,roll,role,college_id,password_hash) VALUES($1,$2,'Fixture',$3,'student',$4,$5)",[id,old,roll,school,await hash(roll,4)]);
@@ -135,7 +135,9 @@ test('institutional enrollment keeps the existing identity, requires two distinc
   const login=(name,pass=roll)=>security.login(name,pass,res);
   delete process.env[env];
   await assert.rejects(login(email));
-  process.env[env]=domain;
+  if(school==='svcet'){
+   process.env.GENC_SVCET_VERIFIED_EMAILS=JSON.stringify({[roll]:email});
+  }else process.env[env]=domain;
   assert((await login(roll)).needsCollegeEmail);
   await assert.rejects(login(email+'.other.edu'));
   await assert.rejects(login('someone@'+domain));
@@ -156,7 +158,9 @@ test('institutional enrollment keeps the existing identity, requires two distinc
   delete process.env[env];
   await assert.rejects(security.resetPassword(proof.resetToken,fresh),/Restart/);
   assert.equal(await record(),old);
-  process.env[env]=domain;
+  if(school==='svcet'){
+   process.env.GENC_SVCET_VERIFIED_EMAILS=JSON.stringify({[roll]:email});
+  }else process.env[env]=domain;
   await security.resetPassword(proof.resetToken,fresh);
   assert.equal(await record(),email);
   assert.deepEqual((await db.doc('progress-'+id)).data.completed,['a']);
@@ -174,4 +178,17 @@ test('institutional enrollment keeps the existing identity, requires two distinc
   assert.equal(cookies.length,1);
   delete process.env[env];
  }
+});
+
+test('SVCET personal password allows exact roll at a different domain only',async t=>{
+ const db=new Db();t.after(()=>db.onModuleDestroy());
+ const sent=[];
+ const security=new Security(db,{sendVerification:async address=>sent.push(address)});
+ const password='synthetic private password';
+ await db.query("INSERT INTO users(id,email,name,roll,role,college_id,password_hash) VALUES('s','ab12@svcet.invalid','Fixture','AB12','student','svcet',$1)",[await hash(password,4)]);
+ for(const address of ['ab12plus@college.edu','ab12+alias@college.edu','ab12@other.invalid','ab12@bad'])
+  await assert.rejects(security.login(address,password,{}));
+ assert.deepEqual(sent,[]);
+ assert((await security.login('AB12@Other.edu',password,{})).enrollment);
+ assert.deepEqual(sent,['ab12@other.edu']);
 });

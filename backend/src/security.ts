@@ -1,4 +1,4 @@
-import {approvedMailbox,placeholder} from './institutional-email';
+import {approvedMailbox,placeholder,verifiedSvcetAddress} from './institutional-email';
 import {StudentOtp} from './student-otp';
 import {Mail} from './mail';
 const verifiedStudent=Symbol('email verified');
@@ -113,6 +113,11 @@ export class Security {
   if(deployed()&&u.role==='student'&&!legacyRoster&&password.trim().toLowerCase()===u.roll.toLowerCase())
    throw new UnauthorizedException('Roll-number passwords have been disabled. Reset your password or contact your trainer.');
   if(placeholder(u)){
+   if(u.college_id==='svcet'){
+    if(!approvedMailbox(u,identifier))return {needsCollegeEmail:true,message:'Enter your full email. Use exactly your roll number before @. Any valid email domain is accepted.'};
+    if(password.trim().toLowerCase()===u.roll.toLowerCase()&&!verifiedSvcetAddress(u.roll,identifier))
+     throw new BadRequestException('Ask your coordinator to verify this email before signing in with a roll-number password.');
+   }
    if(!approvedMailbox(u,identifier))return {needsCollegeEmail:true,message:'Enter your full college email using your roll number before @, and your existing password. If your college domain is not enabled, contact your coordinator.'};
    return this.startEnrollment(u,identifier);
   }
@@ -260,6 +265,9 @@ export class Security {
   if(!row) throw new BadRequestException('This link is invalid or expired. Request another one.');
    await q('DELETE FROM password_tokens WHERE user_id=$1',[row.user_id]);
    if(row.pending_email||placeholder(account)){
+    if(account.college_id==='svcet'&&row.pending_email&&!verifiedSvcetAddress(account.roll,row.pending_email)
+      &&(await compare(account.roll,account.password_hash)||await compare(account.roll.toLowerCase(),account.password_hash)))
+     throw new BadRequestException('Restart email verification with your coordinator.');
     if(!row.pending_email||!approvedMailbox(account,row.pending_email))throw new BadRequestException('Restart college email verification.');
     await q('SELECT pg_advisory_xact_lock(hashtext($1))',[row.pending_email]);
     if((await q('SELECT id FROM users WHERE lower(email)=$1',[row.pending_email])).length)throw new BadRequestException('Contact your coordinator to review this email.');

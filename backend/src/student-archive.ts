@@ -1,3 +1,4 @@
+import {pastGrace} from './inactivity';
 import {BadRequestException,Body,ConflictException,Controller,ForbiddenException,Get,Inject,Post,Req,ServiceUnavailableException} from '@nestjs/common';
 import type {Request} from 'express';
 import {createCipheriv,createDecipheriv,randomBytes,randomUUID} from 'node:crypto';
@@ -84,6 +85,8 @@ export class StudentArchives {
    const {raw,saved}=openArchive(action.file);
    const u=saved.student,id=u.id,fingerprint=digest(action.file);
    if(action.action==='remove'){
+    if(!(await q(`SELECT 1 FROM users WHERE id=$1 AND ${pastGrace()} FOR UPDATE`,[id])).length)
+     throw new ConflictException('Removal is unavailable during training or the 15-day grace period.');
     if(action.id!==id||await snapshot(q,id)!==raw)throw new ConflictException('Incorrect or outdated backup. Export this student again.');
     if((await q("SELECT 1 FROM jobs WHERE data->>'attemptId' IN (SELECT id FROM attempts WHERE user_id=$1) AND status IN ('queued','running','processing')",[id])).length)
      throw new ConflictException('Wait for grading to finish before removing this student.');
