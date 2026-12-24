@@ -1,3 +1,4 @@
+import {interviewTracks} from './interview-tracks';
 import {interviewQuestions} from './interview-practice';
 import {codevitaQuestions} from './codevita-curriculum';
 import {expandedCodingQuestions} from './coding-curriculum';
@@ -178,7 +179,7 @@ for(const item of poolQuestions.filter(q=>q.type==='coding')){
  const step=foundationSteps[Number(item.group.split('-')[1])-1][item.variant-1];
  item.samples=item.samples.map((s:{input:string;output:string;explanation:string})=>({...s,explanation:[step,s.explanation,'Print '+s.output+'.'].join('\n')}));
 }
-poolQuestions.push(...expandedCodingQuestions,...codevitaQuestions,...interviewQuestions);
+poolQuestions.push(...expandedCodingQuestions,...codevitaQuestions,...interviewQuestions,...interviewTracks);
 export function questionsForCourse(course:string){
  const selected=poolQuestions.filter(q=>!q.curriculum&&q.courses.includes(course));
  const topicOrder=[...new Set(selected.map(q=>q.topic))];

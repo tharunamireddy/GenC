@@ -6,7 +6,8 @@ export function connect<T>(
   read:(signal:AbortSignal)=>Promise<T>,
   ready:(value:T)=>void,
   waiting:(wait:Wait)=>void,
-  failed:(message:string)=>void
+  failed:(message:string)=>void,
+  key="genc:startup"
 ){
   // Allow a 90-second cold start, then halve the interval down to five seconds.
   const delays=[90,45,23,12,6,5];
@@ -18,10 +19,15 @@ export function connect<T>(
     clearTimeout(timer);
     controller.abort();
   };
-  function attempt(index:number){
+  // Keep the deadline across reloads, including a server-requested backoff.
+  function save(index:number,start:number,duration:number){
+    try{sessionStorage.setItem(key,JSON.stringify({index,start,duration}));}catch{}
+  }
+  function clear(){try{sessionStorage.removeItem(key);}catch{}}
+  function attempt(index:number,start=Date.now(),duration=delays[index]){
+    save(index,start,duration);
     const request=controller=new AbortController();
-    const start=Date.now();
-    let duration=delays[index];
+
     const active=()=>!stopped&&!request.signal.aborted;
     function tick(){
       if(!active())return;
@@ -30,7 +36,7 @@ export function connect<T>(
       if(remaining<=0){
         request.abort();
         if(index+1<delays.length)attempt(index+1);
-        else failed('GenC is still unavailable. Check your connection and try again.');
+        else {clear();failed('GenC is still unavailable. Check your connection and try again.');}
         return;
       }
       if(index || elapsed>=1500){
@@ -42,18 +48,34 @@ export function connect<T>(
     read(request.signal).then(value=>{
       if(!active())return;
       clearTimeout(timer);
-      ready(value);
+      clear();ready(value);
     },(error:Failure)=>{
       if(!active())return;
       const status=error.status;
-      if(status===0 || status===408 || (status!==undefined && status>=500)){
-        if(error.retryAfter)duration=Math.max(duration,error.retryAfter);
+      if(status===0 || status===429 || status===425 || status===408 || (status!==undefined && status>=500)){
+        if(error.retryAfter && error.retryAfter>0){
+          duration=Math.max(duration,Math.ceil((Date.now()-start)/1000)+error.retryAfter);
+          save(index,start,duration);
+        }
         return;
       }
       clearTimeout(timer);
-      failed(error.message||'Could not open GenC.');
+      clear();failed(error.message||'Could not open GenC.');
     });
   }
-  attempt(0);
+  let saved;
+  try{saved=JSON.parse(sessionStorage.getItem(key)||'null');}catch{}
+  let index=0,start=Date.now(),duration=delays[0];
+  if(saved && Number.isInteger(saved.index) && delays[saved.index] &&
+     Number.isSafeInteger(saved.start) && saved.start<=start &&
+     Number.isSafeInteger(saved.duration) && saved.duration>=delays[saved.index] && saved.duration<=86400){
+    ({index,start,duration}=saved);
+    while(index<delays.length && Date.now()>=start+duration*1000){
+      start+=duration*1000;
+      duration=delays[++index];
+    }
+    if(index===delays.length){index=0;start=Date.now();duration=delays[0];}
+  }
+  attempt(index,start,duration);
   return stop;
 }

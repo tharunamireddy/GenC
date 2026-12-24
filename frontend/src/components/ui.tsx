@@ -38,7 +38,7 @@ export function InteractionEffects(){
   document.addEventListener('pointermove',move,{passive:true});return()=>document.removeEventListener('pointermove',move);
  },[]);return null;
 }
-export function Button({children,onClick,variant='primary',disabled=false,type='button',className=''}:{children:ReactNode,onClick?:React.MouseEventHandler<HTMLButtonElement>,variant?:'primary'|'secondary'|'ghost',disabled?:boolean,type?:'button'|'submit',className?:string}){return <motion.button type={type}  transition={{type:'spring',stiffness:450,damping:25}} className={`button ${variant} ${className}`} onClick={onClick} disabled={disabled}>{children}</motion.button>}
+export function Button({children,title,onClick,variant='primary',disabled=false,type='button',className=''}:{children:ReactNode,title?:string,onClick?:React.MouseEventHandler<HTMLButtonElement>,variant?:'primary'|'secondary'|'ghost',disabled?:boolean,type?:'button'|'submit',className?:string}){return <motion.button type={type} title={title} transition={{type:'spring',stiffness:450,damping:25}} className={`button ${variant} ${className}`} onClick={onClick} disabled={disabled}>{children}</motion.button>}
 export function Badge({children,tone='blue'}:{children:ReactNode,tone?:string}){return <span className={`badge ${tone}`}>{children}</span>}
 export function Avatar({name,size='normal'}:{name:string,size?:string}){const letters=name.split(' ').map(n=>n[0]).slice(0,2).join('');return <span className={`avatar ${size}`} aria-label={name}>{letters}</span>}
 export function Skeleton({className=''}:{className?:string}){return <div className={`skeleton ${className}`} aria-hidden="true"/>}

@@ -1,7 +1,11 @@
 import {z} from 'zod';
 import {production} from './browser-proof';
 import {Resolver} from 'node:dns/promises';
-// Exact, operator-confirmed domains only. Never derive a deliverable address.
+// Only bind the candidate to the existing account after enrollment verification.
+export function srmAddress(roll:string){
+ const key=roll.trim().toLowerCase();
+ return /^[a-z0-9]{1,64}$/.test(key)?key+'@srmist.edu.in':'';
+}
 const imports:Record<string,string>={'srmist-ramapuram':'students.srmist.invalid',svcet:'svcet.invalid'};
 export function placeholder(u:any){
  return u.role==='student'&&/\.(invalid|example)$/i.test(u.email);
@@ -11,9 +15,7 @@ export function approvedMailbox(u:any,email:string){
  if(!Object.hasOwn(imports,u.college_id)||!placeholder(u)||
     u.email.toLowerCase()!==roll+'@'+imports[u.college_id])return false;
  if(u.college_id==='svcet')return mailbox(email)&&email.split('@')[0]===roll;
- const domain=process.env.GENC_SRMIST_STUDENT_DOMAIN?.trim().toLowerCase();
- return !!domain&&/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain)&&
-  !/\.(invalid|example|localhost|test)$/.test(domain)&&email===roll+'@'+domain;
+ return !!email&&email===srmAddress(roll);
 }
 
 export function mailbox(email:string){

@@ -11,14 +11,31 @@ import {Security,demoMode,modules} from './security';
 import {Mail} from './mail';
 
 export {modules};
+export function securityOwner(user:any){
+ return user.id===(process.env.SECURITY_OWNER_ID||'trainer-tharun-amireddy') || user.role==='super_admin';
+}
 @Controller('settings')
 export class Settings {
  constructor(@Inject(Db) private db:Db,@Inject(Security) private security:Security,@Inject(Mail) private mail:Mail,@Inject(ActivityLog) private activity:ActivityLog){}
  private async staff(req:Request,write=false){
   const user=await this.security.session(req,write);this.security.admin(user,'settings');return user;
  }
- private securityOwner(user:any){
-  return user.id===(process.env.SECURITY_OWNER_ID||'trainer-tharun-amireddy') || user.role==='super_admin';
+ @Get('student-queries/status') async queryStatus(@Req() req:Request){
+  if(!securityOwner(await this.staff(req)))throw new ForbiddenException();
+  const [row]=await this.db.query(`SELECT id,count(*) OVER()::int AS unread FROM documents
+   WHERE kind='student_query' AND data->>'readAt' IS NULL ORDER BY updated_at DESC,id DESC LIMIT 1`);
+  return row||{id:null,unread:0};
+ }
+ @Get('student-queries') async queries(@Req() req:Request){
+  if(!securityOwner(await this.staff(req)))throw new ForbiddenException();
+  return this.db.query(`SELECT id,data,updated_at AS sent FROM documents WHERE kind='student_query'
+   ORDER BY (data->>'readAt') IS NULL DESC, updated_at DESC,id DESC LIMIT 100`);
+ }
+ @Post('student-queries/:id/read') async readQuery(@Req() req:Request,@Param('id') id:string){
+  if(!securityOwner(await this.staff(req,true)))throw new ForbiddenException();
+  await this.db.query(`UPDATE documents SET data=data||jsonb_build_object('readAt',now())
+   WHERE kind='student_query' AND id=$1 AND data->>'readAt' IS NULL`,[id]);
+  return {ok:true};
  }
  @Get('security/devices') async devices(@Req() req:Request){
   const user=await this.staff(req);
@@ -46,7 +63,7 @@ export class Settings {
  }
  @Post('security/activity') async activityHistory(@Req() req:Request,@Body() query:unknown){
   const user=await this.staff(req,true);
-  if(!this.securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
+  if(!securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
   const filter=z.object({
    account:z.string().trim().min(1).max(254).optional(),requestId:z.uuid().optional(),
    before:z.string().regex(/^[0-9]{1,18}$/).optional(),outcome:z.enum(['success','denied','errors','writes','browser']).optional()
@@ -68,7 +85,7 @@ export class Settings {
  }
  @Get('security') async signIns(@Req() req:Request){
   const user=await this.staff(req);
-  if(!this.securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
+  if(!securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
   const exempt=process.env.SECURITY_OWNER_ID||'trainer-tharun-amireddy';
   return this.db.query(`
    SELECT e.id,e.user_id,e.role,e.session_id,e.ip,e.reported_ip,e.ip_source,e.agent,e.created_at,
@@ -86,19 +103,19 @@ export class Settings {
  }
  @Get('security/anomalies') async anomalies(@Req() req:Request){
   const user=await this.staff(req);
-  if(!this.securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
+  if(!securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
   return this.db.query(`SELECT a.id,a.created_at,a.target_id,a.data,u.name,u.roll FROM audit a
    LEFT JOIN users u ON u.id=a.target_id WHERE a.action='security.anomaly'
    AND a.created_at>now()-interval '30 days' ORDER BY a.created_at DESC LIMIT 100`);
  }
  @Get('security/alerts') async securityAlerts(@Req() req:Request){
   const user=await this.staff(req);
-  if(!this.securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
+  if(!securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
   return this.db.query("SELECT a.id,a.actor_id,a.created_at,a.data,u.name,u.roll FROM audit a LEFT JOIN users u ON u.id=a.actor_id WHERE a.action='security.api_denied' AND a.created_at>now()-interval '30 days' ORDER BY a.created_at DESC LIMIT 100");
  }
  @Post('security/revoke') async revokeSignIn(@Req() req:Request,@Body() body:unknown){
   const user=await this.staff(req,true);
-  if(!this.securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
+  if(!securityOwner(user))throw new ForbiddenException('Security review requires owner access.');
   const {sessionId,account}=z.object({sessionId:z.uuid(),account:z.boolean().default(false)}).strict().parse(body);
   return this.db.transaction(async q=>{
    const [target]=account?await q('SELECT id FROM users WHERE id=(SELECT user_id FROM login_events WHERE session_id=$1) FOR UPDATE',[sessionId]):[];
@@ -114,7 +131,7 @@ export class Settings {
   const user=await this.staff(req),classes=await this.security.classes(user);
   const mail=await this.mail.summary();
   const allowed=await this.db.query("SELECT email FROM users WHERE class_id=ANY($1::text[])",[classes.map(c=>c.id)]);
-  return {securityReviewAvailable:this.securityOwner(user),classes:classes.map(c=>({id:c.id,college:c.college_id,name:c.data.name,trainerIds:c.data.trainerIds||[],revision:c.data.staffRevision||0,endDate:c.data.endDate,accessPolicy:c.data.accessPolicy||'inherit',modules:c.data.modules||[],completedAt:c.data.completedAt,accessRevision:c.data.accessRevision||0})),
+  return {securityReviewAvailable:securityOwner(user),classes:classes.map(c=>({id:c.id,college:c.college_id,name:c.data.name,trainerIds:c.data.trainerIds||[],revision:c.data.staffRevision||0,endDate:c.data.endDate,accessPolicy:c.data.accessPolicy||'inherit',modules:c.data.modules||[],completedAt:c.data.completedAt,accessRevision:c.data.accessRevision||0})),
    trainers:await this.db.query("SELECT id,name,email,activated FROM users WHERE role='trainer' AND active ORDER BY name"),
    coordinators:user.role==='super_admin'?await this.db.query("SELECT id,name,permissions FROM users WHERE role='coordinator' ORDER BY name"):[],
    modules,mail:{...mail,queue:user.role==='super_admin'?mail.queue:mail.queue.filter(m=>allowed.some(a=>a.email===m.recipient))}};

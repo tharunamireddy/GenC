@@ -35,7 +35,7 @@ test('company and LeetCode samples and hidden answers in all languages',()=>{
   for(const {input,output} of [...q.samples,...q.tests]){
    const [n,...a]=input.split(/\s+/).map(Number);
    assert.equal(n,a.length);
-   assert.equal(output,String(expected(a)[q.group.slice('interview-'.length)][q.variant-1]),q.poolId+' '+input);
+   assert.equal(output,String(expected(a)[q.group.slice('interview-'.length)][Number(q.poolId.split('-').at(-1))-1]),q.poolId+' '+input);
   }
  }
 });

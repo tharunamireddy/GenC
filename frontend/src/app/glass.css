@@ -194,7 +194,7 @@ html[data-theme=light] :is(.landing,.portal) {
   background-image: radial-gradient(ellipse 58vw 46rem at 98% 9rem, #dbecea 0%, transparent 85%),
     radial-gradient(ellipse 65vw 56rem at 5% 31rem, #e0e8f7 0%, transparent 90%);
 }
-html[data-theme=light] :is(.program-card,.metric,.panel,.lab-card,.practice-classroom,
+html[data-theme=light] :is(.program-card,.metric,.panel,.lab-card,
   .lab-scoring,.lab-score,.lab-search,.lab-difficulty,.assessment-preview,.demo-role-grid button,
   .floating-chip,.tech-ribbon,.reveal-demo,.campus-card,.campus-batch,.stack-window,
   .sample-block,.profile-college,.exam-toast,.date-pill,.modal,.public-nav,.workspace-header,.sidebar) {

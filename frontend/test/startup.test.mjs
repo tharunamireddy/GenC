@@ -80,3 +80,35 @@ test('a server that wakes after 89 seconds opens without another request',async 
   assert.equal(requests.length,1);
   assert.deepEqual(ready,['connected']);
 });
+
+test('refresh resumes a retry deadline and success clears it',async t=>{
+ const storage=new Map();
+ globalThis.sessionStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+ t.after(()=>{delete globalThis.sessionStorage;});
+ const {stop,tick}=setup(t);
+ tick(90000);
+ tick(13000);
+ stop();
+ const waits=[],ready=[];
+ connect(async()=>'ready',v=>ready.push(v),w=>waits.push(w),assert.fail);
+ assert.equal(waits[0].attempt,2);
+ assert.equal(waits[0].seconds,32);
+ await Promise.resolve();
+ assert.deepEqual(ready,['ready']);
+ assert.equal(storage.size,0);
+});
+
+test('refresh during the first minute retains elapsed time and accepts early recovery',async t=>{
+ const storage=new Map();
+ globalThis.sessionStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+ t.after(()=>{delete globalThis.sessionStorage;});
+ const {stop,tick}=setup(t);
+ tick(60000);
+ stop();
+ const waits=[],ready=[];
+ connect(async()=>'ready',v=>ready.push(v),w=>waits.push(w),assert.fail);
+ assert.equal(waits[0].seconds,30);
+ await Promise.resolve();
+ assert.deepEqual(ready,['ready']);
+ assert.equal(storage.size,0);
+});

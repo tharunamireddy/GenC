@@ -1,4 +1,4 @@
-export type DiagramRow={label:string;cells:(string|number)[];active?:number[];chart?:boolean;edges?:number[][];bridges?:number[][]};
+export type DiagramRow={kind?:string;label:string;cells:(string|number)[];active?:number[];chart?:boolean;edges?:number[][];bridges?:number[][]};
 function Graph({row}:{row:DiagramRow}){
  const nodes=row.cells.map((_,i)=>{
   const angle=i*2*Math.PI/row.cells.length;
@@ -28,7 +28,7 @@ export function SampleDiagram({rows}:{rows?:DiagramRow[]}){
  if(!rows?.length||rows.every(row=>!row.cells.length))return null;
  return <figure className="sample-visual">{rows.map((row,i)=><div key={i}>
   <small>{row.label}</small>
-  {row.edges?<Graph row={row}/>:row.chart?<Prices row={row}/>:<div className="sample-cells">
+  {row.edges?<Graph row={row}/>:row.chart?<Prices row={row}/>:<div className={'sample-cells'+(row.kind==='nodes'?' sample-nodes':'')}>
    {row.cells.map((v,j)=><div key={j}><b className={row.active?.includes(j)?'matched':''}>{v}</b>{i===0&&<small>{j}</small>}</div>)}
    {!row.cells.length&&<em>Empty</em>}
   </div>}

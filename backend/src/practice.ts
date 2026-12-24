@@ -107,7 +107,16 @@ export class Practice {
   if(productionCoding && !this.execution.configured() && (body as any).browserResult){
    const checked=await this.browser.verify(user.id,'practice:'+id,{...item.data,id},(answer as any).code,(body as any).browserResult);
    if(user.role==='student')await this.db.put('practice-review:'+JSON.stringify([user.id,item.class_id,id]),'practice_review',{questionId:id,answer,status:'unverified'},item.class_id,user.id,item.college_id);
-   return {passed:checked.passed,total:checked.total,awarded:0,complete:false,unverified:true};
+   // Browser checks are private practice feedback only. Never write to completed or credit.
+   const practicePassed=user.role==='student'&&item.kind==='pool_question'&&checked.total>0&&checked.passed===checked.total;
+   if(practicePassed)await this.db.transaction(async q=>{
+    const [row]=await q("SELECT id,data FROM documents WHERE kind='progress' AND class_id=$1 AND owner_id=$2 FOR UPDATE",[item.class_id,user.id]);
+    if(!row)throw new ConflictException('Reopen this question before submitting.');
+    const checks:string[]=row.data.practiceChecked||[];
+    if(!checks.includes(id)&&!row.data.completed?.includes(id))
+     await q('UPDATE documents SET data=$2,updated_at=now() WHERE id=$1',[row.id,JSON.stringify({...row.data,practiceChecked:[...checks,id]})]);
+   });
+   return {passed:checked.passed,total:checked.total,awarded:0,complete:false,unverified:true,practicePassed};
   }
   const {passed,total}=!productionCoding&&!choice&&(body as any).browserResult?await this.browser.verify(user.id,'practice:'+id,{...item.data,id},(answer as any).code,(body as any).browserResult):await this.execution.grade(productionCoding?{...item.data,tests:item.data.tests.slice(0,7)}:item.data,answer);
   if(user.role!=='student')return {passed,total,awarded:0,complete:passed===total};

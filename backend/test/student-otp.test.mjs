@@ -66,21 +66,11 @@ test('student email authentication and mailbox ownership',async t=>{
  assert(session.csrf);
  assert.equal((await verify(third,current)).status,401);
  const email='roll1@new.test',change='/profile/email/request',confirm='/profile/email/verify';
- assert.equal((await post(change,{email,password})).status,401);
- assert.equal((await post(change,{email,password},{...session,csrf:'bad'})).status,403);
- assert.equal((await post(change,{email,password:'bad'},session)).status,400);
- assert.equal((await post(change,{email:'OTHER@example.test',password},session)).status,400);
- const update=await post(change,{email,password},session);
- assert.equal(update.status,201);
- const proof={challenge:update.data.challenge,code:delivered.at(-1).code};
- assert.equal(delivered.at(-1).email,email);
- assert.equal((await verify(proof.challenge,proof.code)).status,401);
+ const before=delivered.length;
+ assert.equal((await post(change,{email,password},session)).status,404);
+ assert.equal((await post(confirm,{challenge:third,code:current},session)).status,404);
+ assert.equal(delivered.length,before);
  assert.equal((await db.query("SELECT email FROM users WHERE id='a'"))[0].email,'student@example.test');
- assert.equal((await post(confirm,proof,session)).status,201);
- assert.equal((await post(confirm,proof,session)).status,401);
- assert.equal((await login('student@example.test')).status,401);
- assert.equal((await login()).status,201);
- assert.equal(delivered.at(-1).email,email);
  await db.query("UPDATE users SET active=false WHERE id='a'");
  assert.equal((await db.query("SELECT id FROM student_challenges WHERE user_id='a'")).length,0);
  mail.sendVerification=async()=>{throw Error('mail failed');};
@@ -134,15 +124,15 @@ test('institutional enrollment keeps the existing identity, requires two distinc
   const res={cookie:(...args)=>cookies.push(args)};
   const login=(name,pass=roll)=>security.login(name,pass,res);
   delete process.env[env];
-  await assert.rejects(login(email));
+  if(school==='svcet')await assert.rejects(login(email));
   if(school==='svcet'){
    process.env.GENC_SVCET_VERIFIED_EMAILS=JSON.stringify({[roll]:email});
-  }else process.env[env]=domain;
-  assert((await login(roll)).needsCollegeEmail);
+  }
+  if(school==='svcet')assert((await login(roll)).needsCollegeEmail);
   await assert.rejects(login(email+'.other.edu'));
   await assert.rejects(login('someone@'+domain));
   await assert.rejects(login(email,'wrong'));
-  const stale=await login(email);
+  const stale=await login(school==='svcet'?email:roll);
   await db.query("UPDATE password_tokens SET expires_at=now()-interval '1 second',requested_at=now()-interval '61 seconds' WHERE user_id=$1",[id]);
   await assert.rejects(security.verifyCode(stale.challenge,inbox.at(-1).code));
   const pending=await login(email.toUpperCase());
@@ -156,11 +146,11 @@ test('institutional enrollment keeps the existing identity, requires two distinc
   const record=async()=> (await db.query('SELECT email FROM users WHERE id=$1',[id]))[0].email;
   assert.equal(await record(),old);
   delete process.env[env];
-  await assert.rejects(security.resetPassword(proof.resetToken,fresh),/Restart/);
+  if(school==='svcet')await assert.rejects(security.resetPassword(proof.resetToken,fresh),/Restart/);
   assert.equal(await record(),old);
   if(school==='svcet'){
    process.env.GENC_SVCET_VERIFIED_EMAILS=JSON.stringify({[roll]:email});
-  }else process.env[env]=domain;
+  }
   await security.resetPassword(proof.resetToken,fresh);
   assert.equal(await record(),email);
   assert.deepEqual((await db.doc('progress-'+id)).data.completed,['a']);

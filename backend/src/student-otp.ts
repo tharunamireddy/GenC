@@ -1,14 +1,14 @@
-import {placeholder,mailbox} from './institutional-email';
-import {BadRequestException,ForbiddenException,HttpException,ServiceUnavailableException,UnauthorizedException} from '@nestjs/common';
+import {mailbox} from './institutional-email';
+import {BadRequestException,HttpException,ServiceUnavailableException,UnauthorizedException} from '@nestjs/common';
 import {createHmac,randomInt,randomUUID,timingSafeEqual} from 'node:crypto';
-import {compare} from 'bcryptjs';
+
 import {z} from 'zod';
 import type {Db} from './db';
 import type {Mail} from './mail';
 import {eligible} from './inactivity';
 import {consume} from './network-security';
 
-type Purpose='login'|'email';
+type Purpose='login';
 const invalid=()=>new UnauthorizedException('Invalid or expired verification code. Try again or request another code.');
 const limited=()=>new HttpException('Wait at least a minute before requesting another code.',429);
 function mac(id:string,purpose:Purpose,uid:string,email:string,binding:string,code:string){
@@ -19,17 +19,6 @@ function mac(id:string,purpose:Purpose,uid:string,email:string,binding:string,co
 export const verification=z.object({challenge:z.uuid(),code:z.string().regex(/^\d{6}$/)}).strict();
 export class StudentOtp {
  constructor(private db:Db,private mail:Mail){}
- async change(user:any,body:unknown){
-  if(user.role!=='student'||user.auth_method==='event'||user.auth_method==='demo')throw new ForbiddenException();
-  if(placeholder(user))throw new BadRequestException('Use your full college email and existing password on your next sign-in to finish enrollment.');
-  const {email,password}=z.object({email:z.string().trim().toLowerCase().pipe(z.email().max(254)),password:z.string().min(1).max(128)}).strict().parse(body);
-  if(!await consume(this.db,[['email-password:'+user.id,5]]))throw limited();
-  if(!await compare(password,user.password_hash))throw new BadRequestException('Check your current password.');
-  if(user.college_id==='svcet'&&email.split('@')[0]!==user.roll.toLowerCase())
-   throw new BadRequestException('Use exactly your roll number before @.');
-  if(email===user.email.toLowerCase())throw new BadRequestException('Enter a different email.');
-  return this.issue(user,'email',email,user.session_ref);
- }
  async issue(user:any,purpose:Purpose,email:string,binding:string){
   if(!mailbox(email))
    throw new BadRequestException('A working email is required. Contact your coordinator for verified enrollment.');
@@ -61,28 +50,22 @@ export class StudentOtp {
   if(!ready)throw invalid();
   return {challenge:id,studentOtp:purpose==='login',message:'Check your email for a six-digit code. It expires in five minutes.'};
  }
- async verify(body:unknown,binding:string,actor?:any){
+ async verify(body:unknown,binding:string){
   const {challenge,code}=verification.parse(body);
-  const purpose=actor?'email':'login';
+  const purpose='login';
   const user=await this.db.transaction(async q=>{
    const [u]=await q(`SELECT u.* FROM users u JOIN student_challenges c ON c.user_id=u.id
     WHERE c.id=$1 AND c.purpose=$2 AND c.binding=$3 AND u.active AND ${eligible('u')} AND u.activated AND u.role='student'
-    AND ($4::text IS NULL OR u.id=$4) FOR UPDATE OF u`,[challenge,purpose,binding,actor?.id??null]);
+    FOR UPDATE OF u`,[challenge,purpose,binding]);
    if(!u)return;
    const [c]=await q(`UPDATE student_challenges SET attempts=attempts+1 WHERE id=$1 AND delivered
     AND attempts<5 AND expires_at>clock_timestamp() RETURNING recipient,mac`,[challenge]);
    if(!c||!timingSafeEqual(Buffer.from(c.mac),Buffer.from(mac(challenge,purpose,u.id,c.recipient,binding,code))))return;
    const [used]=await q('DELETE FROM student_challenges WHERE id=$1 AND expires_at>clock_timestamp() RETURNING id',[challenge]);
    if(!used)return;
-   if(actor){
-    await q('SELECT pg_advisory_xact_lock(hashtext($1))',[c.recipient]);
-    if((await q('SELECT id FROM users WHERE lower(email)=$1',[c.recipient])).length)throw new BadRequestException('This email cannot be used.');
-    await q('UPDATE users SET email=$1 WHERE id=$2',[c.recipient,u.id]);
-    await q("INSERT INTO audit(id,actor_id,action,target_id) VALUES($1,$2,'student.email_changed',$2)",[randomUUID(),u.id]);
-   }
    return u;
   });
-  if(!user&&actor)throw new BadRequestException('Invalid or expired code. Check your new inbox.');
+
   if(!user)throw invalid();
   return user;
  }

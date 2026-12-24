@@ -30,3 +30,35 @@ test('production assessment grading ignores browser points and waits for trusted
   assert.equal(writes.length,1);
  }finally{process.env.NODE_ENV=original;}
 });
+
+test('all-pass practice feedback persists once, separate from official credit',async t=>{
+ const {PracticeLibrary,libraryQuestions}=await import('../dist/practice-library.js');
+ const old=process.env.NODE_ENV;
+ t.after(()=>{process.env.NODE_ENV=old;});
+ process.env.NODE_ENV='production';
+ const row={id:'p',data:{completed:[],practiceScore:0,streak:0}};
+ const db={put:async()=>{},query:async()=>[row],transaction:fn=>fn(async(sql,args)=>{
+  if(sql.startsWith('UPDATE'))row.data=JSON.parse(args[1]);
+  return [row];
+ })};
+ const user={role:'student',id:'s',class_id:'A'};
+ const security={session:async()=>user,classAccess:async()=>({data:{courseId:'python-dsa'}})};
+ const id=libraryQuestions('python-dsa')[0].poolId;
+ let passed=6;
+ const practice=new Practice(db,security,{configured:()=>false},{verify:async()=>({passed,total:7})});
+ practice.challenge=async()=>({user,item:{kind:'pool_question',class_id:'A',data:{type:'coding',tests:[{}]}}});
+ const submit=()=>practice.submit({},id,{code:'print(1)',browserResult:{}});
+ const library=()=>new PracticeLibrary(db,security).library({});
+ assert.equal((await submit()).practicePassed,false);
+ assert.equal((await library()).solved,0);
+ passed=7;
+ assert.equal((await submit()).practicePassed,true);
+ await submit();
+ passed=2;
+ await submit();
+ assert.deepEqual(row.data,{completed:[],practiceScore:0,streak:0,practiceChecked:[id]});
+ assert.equal((await library()).solved,1);
+ row.data.completed.push(id);
+ assert.equal((await library()).solved,1);
+ assert.ok(!(await library()).groups[0].variants[0].pending);
+});

@@ -1,17 +1,18 @@
+import {consume} from './network-security';
 import {StudentArchives} from './student-archive';
 import {ActivityLog,clientActions} from './activity';
 import {CampusEvent,EVENT_CLASS,EVENT_EXAM} from './campus-event';
 import {BrowserGrading} from './browser-grading';
 import {PracticeLibrary,libraryQuestions} from './practice-library';
 import {QuestionPool} from './question-pool';
-import {Settings} from './settings';
+import {Settings,securityOwner} from './settings';
 import {Corrections} from './corrections';
 import {Calendar} from './calendar';
 import {Readiness} from './readiness';
 import {Certificates} from './certificates';
 import { Classroom,AnnouncementUploadGuard } from './classroom';
 import { Authoring } from './authoring';
-import { Module, Controller, Get, Post, Body, Req, Res, Param, Inject, BadRequestException, NotFoundException, UnauthorizedException, ForbiddenException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import { HttpException, Module, Controller, Get, Post, Body, Req, Res, Param, Inject, BadRequestException, NotFoundException, UnauthorizedException, ForbiddenException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -46,13 +47,15 @@ export class AppController {
  @Post('auth/student/verify') verifyStudent(@Req() req:Request,@Body() body:unknown,@Res({passthrough:true}) res:Response){
   return this.security.verifyStudent(body,res,req);
  }
- @Post('profile/email/request') async requestEmail(@Req() req:Request,@Body() body:unknown){
-  return this.security.studentOtp.change(await this.security.session(req,true),body);
- }
- @Post('profile/email/verify') async confirmEmail(@Req() req:Request,@Body() body:unknown){
-  const actor=await this.security.session(req,true);
-  if(actor.role!=='student')throw new ForbiddenException();
-  await this.security.studentOtp.verify(body,actor.session_ref,actor);
+ @Post('profile/query') async sendQuery(@Req() req:Request,@Body() body:unknown){
+  const user=await this.security.session(req,true);
+  if(user.role!=='student')throw new ForbiddenException();
+  const group=await this.security.classAccess(user,user.class_id,'profile');
+  const {message}=z.object({message:z.string().trim().min(5).max(1500)}).strict().parse(body);
+  if(!await consume(this.db,[['student-query:'+user.id,3]]))throw new HttpException('Wait a minute before sending another query.',429);
+  await this.db.put(randomUUID(),'student_query',{
+   message,name:user.name,roll:user.roll,email:user.email,course:group.data.name,college:user.college_id
+  },user.class_id,user.id,user.college_id);
   return {ok:true};
  }
  @Post('auth/demo') async demo(@Req() req:Request,@Body() body:any,@Res({passthrough:true}) res:Response){
@@ -187,7 +190,7 @@ export class AppController {
    attendance:ownAttendance,students:u.role==='student'?[]:roster,attempts,
    leaderboard:board,rank:board.find(r=>r.id===u.id)?.rank||null,
    stats:{students:students.length,classes:classes.length,trainers:new Set(classes.flatMap(c=>c.data.trainerIds||[])).size,attendance:u.role==='student'?(ownAttendance.length?Math.round(ownAttendance.filter(a=>['present','late'].includes(a.status)).length/ownAttendance.length*100):0):(roster.length?Math.round(roster.reduce((n,s)=>n+s.attendance,0)/roster.length):0)},
-   services:isAdmin(u)?{database:process.env.DATABASE_URL?'PostgreSQL':'Local PostgreSQL (PGlite)',runner:this.execution.configured(),emailPrimary:this.mail.configured('mail-primary'),emailSecondary:this.mail.configured('mail-secondary'),ai:settings?.aiEnabled||false}:undefined,
+   services:isAdmin(u)?{queryInbox:securityOwner(u),database:process.env.DATABASE_URL?'PostgreSQL':'Local PostgreSQL (PGlite)',runner:this.execution.configured(),emailPrimary:this.mail.configured('mail-primary'),emailSecondary:this.mail.configured('mail-secondary'),ai:settings?.aiEnabled||false}:undefined,
   };
   if(access?.ended){
    if(!access.modules.includes('practice')){result.questions=[];result.progress=null;result.courses=[];}

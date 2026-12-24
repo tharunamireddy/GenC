@@ -1,4 +1,4 @@
-import {approvedMailbox,placeholder,verifiedSvcetAddress} from './institutional-email';
+import {srmAddress,approvedMailbox,placeholder,verifiedSvcetAddress} from './institutional-email';
 import {StudentOtp} from './student-otp';
 import {Mail} from './mail';
 const verifiedStudent=Symbol('email verified');
@@ -113,6 +113,10 @@ export class Security {
   if(deployed()&&u.role==='student'&&!legacyRoster&&password.trim().toLowerCase()===u.roll.toLowerCase())
    throw new UnauthorizedException('Roll-number passwords have been disabled. Reset your password or contact your trainer.');
   if(placeholder(u)){
+   if(u.college_id==='srmist-ramapuram'&&identifier===u.roll.toLowerCase()){
+    const candidate=srmAddress(u.roll);
+    if(candidate&&approvedMailbox(u,candidate))return this.startEnrollment(u,candidate);
+   }
    if(u.college_id==='svcet'){
     if(!approvedMailbox(u,identifier))return {needsCollegeEmail:true,message:'Enter your full email. Use exactly your roll number before @. Any valid email domain is accepted.'};
     if(password.trim().toLowerCase()===u.roll.toLowerCase()&&!verifiedSvcetAddress(u.roll,identifier))

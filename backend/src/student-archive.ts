@@ -40,7 +40,7 @@ async function snapshot(q:Query,id:string){
  const [student]=await q(`SELECT id,name,email,roll,college_id,class_id,permissions,created_at,student_reset_at,guide_seen_at,last_visit_at,inactive_at
   FROM users WHERE id=$1 AND role='student' AND NOT active AND inactive_at IS NOT NULL AND archive_digest IS NULL FOR UPDATE`,[id]);
  if(!student)throw new ConflictException('Choose an inactive student with retained records.');
- const documents=await q(`SELECT * FROM documents WHERE owner_id=$1 AND kind IN ('student_profile','progress','practice_review','certificate') ORDER BY id FOR UPDATE`,[id]);
+ const documents=await q(`SELECT * FROM documents WHERE owner_id=$1 AND kind IN ('student_profile','progress','practice_review','student_query','certificate') ORDER BY id FOR UPDATE`,[id]);
  const attempts=await q('SELECT * FROM attempts WHERE user_id=$1 ORDER BY id FOR UPDATE',[id]);
  for(const attempt of attempts){
   attempt.entry_key=null;
@@ -93,7 +93,7 @@ export class StudentArchives {
     await q("DELETE FROM mail_queue WHERE recipient=$1 AND status IN ('queued','failed') AND subject IN ('Activate your GenC account','Set your GenC password','Your GenC certificate is ready')",[u.email]);
     await q("DELETE FROM jobs WHERE data->>'attemptId' IN (SELECT id FROM attempts WHERE user_id=$1)",[id]);
     await q('DELETE FROM attempts WHERE user_id=$1',[id]);
-    await q("DELETE FROM documents WHERE owner_id=$1 AND kind IN ('student_profile','progress','practice_review','certificate','browser_ticket')",[id]);
+    await q("DELETE FROM documents WHERE owner_id=$1 AND kind IN ('student_profile','progress','practice_review','student_query','certificate','browser_ticket')",[id]);
     for(const a of saved.attendance)await q(`UPDATE documents SET data=jsonb_set(data #- ARRAY['entries',$1::text],'{revision}',to_jsonb(gen_random_uuid()::text)) WHERE id=$2`,[id,a.id]);
     await q(`UPDATE users SET name='Archived student',roll=$2,email=$2||'@archive.invalid',class_id=NULL,college_id='archived',
      permissions='{}',activated=false,guide_seen_at=NULL,student_reset_at=NULL,archive_digest=$3 WHERE id=$1`,[id,randomUUID(),fingerprint]);

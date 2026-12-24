@@ -1,3 +1,4 @@
+import {srmAddress} from './institutional-email';
 import {hash} from 'bcryptjs';
 import {batchQuestions} from './question-pool';
 import {Controller,Get,Post,Req,Param,Body,Inject,BadRequestException,ConflictException,ForbiddenException,NotFoundException} from '@nestjs/common';
@@ -81,6 +82,8 @@ export class Onboarding{
   const staff=await this.staff(req,true);
   const group=await this.security.classAccess(staff,id);
   const input=z.object({mode:z.enum(['preview','import']),rows}).strict().parse(body);
+  if(group.college_id==='srmist-ramapuram')
+   for(const row of input.rows)row.email=srmAddress(row.roll);
   if(input.mode==='preview')return {rows:await this.validate(this.db.query,input.rows)};
   return this.db.transaction(async q=>{
    await q('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE');

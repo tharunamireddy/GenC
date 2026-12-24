@@ -18,14 +18,16 @@ export class PracticeLibrary {
   const items=libraryQuestions(batch.data.courseId,type);
   const[row]=await this.db.query("SELECT data FROM documents WHERE kind='progress' AND owner_id=$1 AND class_id=$2",[user.id,user.class_id]);
   const completed:string[]=(row?.data.completed||[]).map((id:string)=>id.startsWith(user.class_id+'-pool-')?id.slice(user.class_id.length+1):id),track=row?.data.practiceTracks?.[type];
+  const personal=new Set([...completed,...(row?.data.practiceChecked||[])]);
   const groups=new Map<string,any>();
   for(const item of items){
    const isCoding=type==='coding';
    const key=isCoding?item.topic+':'+item.group:item.poolId;
-   if(!groups.has(key))groups.set(key,{id:isCoding?item.group:item.poolId,topic:item.collection==='codevita'?'TCS CodeVita':item.topic,subtopic:item.collection==='codevita'?item.topic.replace(/^CodeVita · /,''):undefined,practiceTheme:item.practiceTheme,title:isCoding?item.groupTitle:item.title,description:isCoding?(item.summary||(item.prompt||item.title).split(' Read from standard input')[0]):'',difficulty:item.difficulty,points:item.points,company:item.company,collection:item.collection,variants:[]});
-   groups.get(key).variants.push({id:item.poolId,number:isCoding?item.variant:1,title:item.title,solved:completed.includes(item.poolId)});
+   if(!groups.has(key))groups.set(key,{id:isCoding?item.group:item.poolId,topic:item.collection==='codevita'?'TCS CodeVita':item.topic,subtopic:item.collection==='codevita'?item.topic.replace(/^CodeVita · /,''):item.subtopic,practiceTheme:item.practiceTheme,title:isCoding?item.groupTitle:item.title,description:isCoding?(item.summary||(item.prompt||item.title).split(' Read from standard input')[0]):'',difficulty:item.difficulty,points:item.points,company:item.company,collection:item.collection,variants:[]});
+   if(item.subtopic && item.variant===6)Object.assign(groups.get(key),{difficulty:item.difficulty,points:item.points,company:item.company});
+   groups.get(key).variants.push({id:item.poolId,number:isCoding?item.variant:1,title:item.title,solved:personal.has(item.poolId),pending:personal.has(item.poolId)&&!completed.includes(item.poolId)||undefined});
   }
-  return {type,language:items[0]?.language||null,course:batch.data.course,score:row?.data.practiceScore||0,solved:items.filter(q=>completed.includes(q.poolId)).length,total:items.length,cursor:items.some(q=>q.poolId===track?.cursor)?track.cursor:items.find(q=>!completed.includes(q.poolId))?.poolId||items[0]?.poolId||null,groups:[...groups.values()]};
+  return {type,language:items[0]?.language||null,course:batch.data.course,score:row?.data.practiceScore||0,solved:items.filter(q=>personal.has(q.poolId)).length,total:items.length,cursor:items.some(q=>q.poolId===track?.cursor)?track.cursor:items.find(q=>!personal.has(q.poolId))?.poolId||items[0]?.poolId||null,groups:[...groups.values()]};
  }
  @Post('open') async open(@Req() req:Request,@Body() body:unknown){
   const {id}=z.object({id:z.string().min(1).max(200)}).parse(body);const{user,batch}=await this.access(req,true);

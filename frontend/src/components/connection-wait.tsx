@@ -17,7 +17,8 @@ export function useStartup<T>(path:'/auth/me'|'/bootstrap',onReady:(value:T)=>vo
     },
     data=>{setWait(null);onReady(data);},
     setWait,
-    message=>{setWait(null);setFailure(message);}
+    message=>{setWait(null);setFailure(message);},
+    'genc:startup:'+path
   ),[path,attempt,onReady]);
   return {wait,failure,retry:()=>{setFailure('');setAttempt(n=>n+1);}};
 }

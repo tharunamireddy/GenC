@@ -72,22 +72,34 @@ const families:Family[]=[
  ]}
 ];
 const cases=[[7,1,5,3,6,4,0,1],[0,3,3,0,2,2,2],[0,0],[10,0],[4,4,4,4],[1,2,3,4,5],[1000,9,5,2,0],[5,5,5,0,5,10,1,1],[0,1,0,0,2,0,3,0]];
+// Sequence the existing questions without changing their IDs or credit history.
+const learningOrder:Record<string,[string,number[]]>={
+ search:['Hash maps',[3,4,5,6,2,1]],
+ cloud:['Sliding window',[6,2,3,5,4,1]],
+ gpu:['Two pointers',[6,2,3,4,5,1]],
+ reach:['Sequences',[2,3,4,6,5,1]],
+ feed:['Sequences',[2,3,4,5,6,1]],
+ profit:['Sequences',[4,3,5,6,2,1]],
+ zeroes:['Two pointers',[5,3,6,2,4,1]]
+};
 export const interviewQuestions=families.flatMap((f,index)=>['python','java','javascript'].flatMap(language=>f.variants.map(([name,task,solve],i)=>{
+ const [subtopic,order]=learningOrder[f.id];
+ const step=order.indexOf(i+1)+1;
  const examples=cases.map(a=>({input:a.length+'\n'+a.join(' '),output:String(solve(a))}));
  const source=f.url?(i?'GenC companion exercise':'GenC adaptation of LeetCode'):`GenC original · ${f.brand} theme only. No interview attribution.`;
  return {
   poolId:`coding-v2-${language}-interview-${f.id}-${i+1}`,curriculum:'coding-v2',type:'coding',
   topic:f.url?'LeetCode picks':'Company practice',collection:f.url?'leetcode':'interview',
   practiceTheme:f.brand,company:f.url?{name:i?'LeetCode · related':'LeetCode · adapted',sourceUrl:f.url}:undefined,
-  group:'interview-'+f.id,groupTitle:f.variants[0][0],title:name,summary:f.variants[0][1],variant:i+1,
+  group:'interview-'+f.id,groupTitle:f.variants[0][0],title:name,summary:f.variants[0][1],subtopic,variant:step,
   language,courses:Object.keys(courseLanguage).filter(c=>courseLanguage[c]===language),
-  difficulty:f.difficulty,points:f.difficulty==='Easy'?50:75,source,version:1,pathOrder:11000+index*6+i,
+  difficulty:f.difficulty,points:f.difficulty==='Easy'?50:75,source,version:1,pathOrder:11000+index*6+step-1,
   prompt:f.context+'\n\n'+task+'\n\n'+source,inputFormat:'Line 1 contains n. Line 2 contains n space-separated integers.',
   outputFormat:task+' Separate multiple values with single spaces. Do not print labels.',
   constraints:'2 ≤ n ≤ 1000. Each value is an integer from 0 to 1000.',starterCode:'',
   samples:examples.slice(0,2).map((p,j)=>({...p,...walkthrough(f.id,i,cases[j],p.output)})),tests:examples.slice(2)
  };
-})));
+}))).sort((a,b)=>a.pathOrder-b.pathOrder);
 
 function walkthrough(id:string,v:number,a:number[],answer:string){
  const diagram:{label:string;cells:number[];active?:number[];chart?:boolean}[]=[{label:'Values',cells:a}];

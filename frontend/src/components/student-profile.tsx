@@ -50,10 +50,11 @@ export default function StudentProfilePanel({data,onSave}:{data:PortalData;onSav
  const [editing,setEditing]=useState(false),[notice,setNotice]=useState('');
  const [resetBusy,setResetBusy]=useState(false),[resetMessage,setResetMessage]=useState('');
  async function requestReset(){setResetBusy(true);try{await post('/auth/password/request',{email:data.user.email});setResetMessage('If eligible, check your registered inbox. Resets are available once every 15 days.');}catch(e){setResetMessage((e as Error).message);}finally{setResetBusy(false);}}
+ const srm=data.user.collegeId==='srmist-ramapuram';
  const temporaryEmail=/\.(invalid|example)$/i.test(data.user.email);
  const {user,college,certificates}=data,group=data.classes.find(c=>c.id===user.classId),progress=data.progress;
  const profile:StudentProfile={displayName:user.name,github:'',linkedin:'',graduationYear:'',focus:'',...data.profile};
- const completed=new Set<string>(progress?.completed||[]);
+ const completed=new Set<string>([...(progress?.completed||[]),...(progress?.practiceChecked||[])]);
  const course=data.courses.find(c=>c.id===group?.courseId);
  const topics=new Map<string,{done:number;total:number}>();
  for(const q of data.questions){const name=q.topic||'Foundations';const topic=topics.get(name)||{done:0,total:0};topic.total++;if(completed.has(q.id)||completed.has(group?.id+'-'+q.id))topic.done++;topics.set(name,topic);}
@@ -61,7 +62,7 @@ export default function StudentProfilePanel({data,onSave}:{data:PortalData;onSav
  const stats=[{label:'Practice points',value:progress?progress.practiceScore||0:'—',Icon:Target},{label:'Active streak',value:progress?(progress.streak||0)+' days':'—',Icon:Flame},{label:'Challenges completed',value:progress?completed.size:'—',Icon:Code2},{label:'Batch rank',value:rank?'#'+rank:'—',Icon:Medal}];
  return <section className="student-profile"><header className="pf-heading"><div><span className="pf-kicker">Student profile</span><h1>Look how far you’ve come.</h1></div><Button variant="secondary" onClick={()=>{setNotice('');setEditing(true);}}><Pencil size={15}/>Edit profile</Button></header>
  {notice&&<span className="pf-notice" role="status"><Check size={15}/>{notice}</span>}
- <section className="pf-card pf-identity"><div className="pf-monogram" aria-hidden="true">{profile.displayName.split(/\s+/).slice(0,2).map(n=>n[0]).join('')}</div><div className="pf-person"><h2>{profile.displayName}</h2><p>{[user.roll,typeof user.permissions?.academicBranch==='string'?user.permissions.academicBranch:null,group?.name].filter(Boolean).join(' · ')}</p><p><Mail size={14}/>{temporaryEmail?'College email pending':user.email}</p>{!data.demo&&!user.permissions?.eventExpiresAt&&(temporaryEmail?<p>At your next sign-in, enter your full college email and existing password to verify your address.</p>:<ChangeEmail/>)}
+ <section className="pf-card pf-identity"><div className="pf-monogram" aria-hidden="true">{profile.displayName.split(/\s+/).slice(0,2).map(n=>n[0]).join('')}</div><div className="pf-person"><h2>{profile.displayName}</h2><p>{[user.roll,typeof user.permissions?.academicBranch==='string'?user.permissions.academicBranch:null,group?.name].filter(Boolean).join(' · ')}</p><p><Mail size={14}/>{temporaryEmail?(srm?user.roll?.toLowerCase()+'@srmist.edu.in · pending verification':'College email pending'):user.email}</p>{!data.demo&&!user.permissions?.eventExpiresAt&&(temporaryEmail&&<p>Verify your college mailbox at your next sign-in.</p>)}<StudentQuery/>
  {(profile.github||profile.linkedin)&&<div className="pf-links">{profile.github&&<a href={'https://github.com/'+profile.github} target="_blank" rel="noreferrer"><Github size={15}/>{profile.github}</a>}{profile.linkedin&&<a href={'https://www.linkedin.com/in/'+profile.linkedin+'/'} target="_blank" rel="noreferrer"><Linkedin size={15}/>LinkedIn</a>}</div>}</div>
  {college&&<div className="pf-college">{user.collegeId==='gnits'?<img src="/assets/gnits-logo.png" alt="" width={44} height={44}/>:<GraduationCap/>}<div><strong>{college.name}</strong><p><MapPin size={13}/>{college.location}</p><small>{[group?.year,profile.graduationYear&&'Class of '+profile.graduationYear].filter(Boolean).join(' · ')}</small></div></div>}</section>
  <div className="pf-stats">{stats.map(({label,value,Icon})=><article key={label} className="pf-card"><div><span>{label}</span><Icon size={17}/></div><strong>{value}</strong></article>)}</div>
@@ -74,34 +75,25 @@ export default function StudentProfilePanel({data,onSave}:{data:PortalData;onSav
 }
 
 
-function ChangeEmail(){
+function StudentQuery(){
  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);
- const [challenge,setChallenge]=useState(''),[error,setError]=useState('');
- function close(){setOpen(false);setChallenge('');setError('');}
- async function submit(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();
-  const fields=new FormData(e.currentTarget);
+ const [error,setError]=useState(''),[sent,setSent]=useState(false);
+ async function send(event:FormEvent<HTMLFormElement>){
+  event.preventDefault();
+  if(busy)return;
   setBusy(true);setError('');
   try{
-   if(!challenge){
-    const response=await post('/profile/email/request',Object.fromEntries(fields));
-    setChallenge(response.challenge);
-   }else{
-    await post('/profile/email/verify',{challenge,code:fields.get('code')});
-    location.replace(location.pathname);
-   }
-  }catch(err){setError((err as Error).message);}finally{setBusy(false);}
+   await post('/profile/query',{message:new FormData(event.currentTarget).get('message')});
+   setSent(true);setOpen(false);
+  }catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
- return <><button type="button" className="text-button" onClick={()=>setOpen(true)}>Change email</button>
- {open&&<Modal title="Change sign-in email" onClose={()=>{if(!busy)close();}}>
- <form className="form-stack" key={challenge} onSubmit={submit}>
- {challenge?<><p>Enter the code sent to your new email within five minutes. Once verified, you'll sign in again.</p>
- <label>Verification code<input autoFocus name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required/></label>
- <button type="button" className="text-button" disabled={busy} onClick={()=>{setChallenge('');setError('');}}>Start over or resend after one minute</button></>:
- <><p>Future sign-in and recovery codes will go to your verified address.</p>
- <label>New email<input autoFocus type="email" name="email" maxLength={254} required/></label>
- <label>Current password<input name="password" type="password" autoComplete="current-password" required/></label></>}
+ return <><button className="text-button" type="button" onClick={()=>{setSent(false);setError('');setOpen(true);}}>Send a query</button>
+ {sent&&<p role="status">Your query was sent to the administrator.</p>}
+ {open&&<Modal title="Send a query" onClose={()=>{if(!busy)setOpen(false);}}>
+ <form className="form-stack" onSubmit={send}>
+ <p>Your name, roll number, registered email, college and class will be included. Never share passwords or verification codes.</p>
+ <label>How can we help?<textarea className="studio-field" rows={5} name="message" minLength={5} maxLength={1500} required autoFocus/></label>
  {error&&<ErrorMessage message={error}/>}
- <Button type="submit" disabled={busy}>{busy?'Please wait…':challenge?'Verify and sign out':'Send verification code'}</Button>
+ <Button type="submit" disabled={busy}>{busy?'Sending…':'Send query'}</Button>
  </form></Modal>}</>;
 }
