@@ -1,3 +1,5 @@
+import {PracticeVerification} from './practice-verification';
+import {PracticeReports,practiceStats} from './practice-reports';
 import {consume} from './network-security';
 import {StudentArchives} from './student-archive';
 import {ActivityLog,clientActions} from './activity';
@@ -131,6 +133,36 @@ export class AppController {
   await this.db.put('profile-'+user.id,'student_profile',profile,user.class_id,user.id,user.college_id);
   return profile;
  }
+ @Get('leaderboard') async leaderboard(@Req() req:Request){
+  const u=await this.security.session(req);
+  if(u.role==='student')await this.security.classAccess(u,u.class_id,'leaderboard');
+  const classes=await this.security.classes(u),ids=classes.map(c=>c.id);
+  const students=await this.db.query(`SELECT id,name,college_id,class_id,permissions->>'academicBranch' AS academic_branch
+   FROM users WHERE role='student' AND active AND class_id=ANY($1::text[])`,[ids]);
+  const docs=await this.db.query(`SELECT id,kind,owner_id,class_id,CASE WHEN kind='progress' AND $3::boolean THEN
+   jsonb_build_object('practiceScore',data->'practiceScore','assessmentScore',data->'assessmentScore','streak',data->'streak',
+    'completedCount',jsonb_array_length(coalesce(data->'completed','[]'::jsonb))) ELSE data END AS data
+   FROM documents WHERE (kind='college' AND id=ANY($2::text[])) OR (kind='progress' AND class_id=ANY($1::text[]))`,
+   [ids,classes.map(c=>c.college_id),u.role==='student']);
+  return this.board(u,classes,students,docs);
+ }
+ private async board(u:any,classes:any[],allStudents:any[],allDocs:any[]){
+  const ids=classes.map(c=>c.id),studentId=u.role==='student'?u.id:null;
+  const classInfo=new Map(classes.map(c=>[c.id,c.data]));
+  const collegeCode=new Map(allDocs.filter(c=>c.kind==='college').map(c=>[c.id,c.data.code]));
+  const allProgress=new Map(allDocs.filter(d=>d.kind==='progress').map(d=>[JSON.stringify([d.owner_id,d.class_id]),d.data]));
+  const reviews=studentId?[]:await this.db.query(`SELECT owner_id,class_id,data->>'questionId' AS question,data->>'status' AS status,
+   data->>'browserPassed' AS passed FROM documents WHERE kind='practice_review' AND class_id=ANY($1::text[])`,[ids]);
+  let board=allStudents.map(s=>{
+   const p=allProgress.get(JSON.stringify([s.id,s.class_id]))||{};
+   return {...(studentId?{}:practiceStats(p,reviews.filter(r=>r.owner_id===s.id&&r.class_id===s.class_id),s.class_id)),id:s.id,name:s.name,classId:s.class_id,branch:s.academic_branch||classInfo.get(s.class_id)?.branch||'',college:collegeCode.get(s.college_id)||'',practiceScore:p.practiceScore||0,assessmentScore:p.assessmentScore||0,streak:p.streak||0,completed:p.completedCount??p.completed?.length??0,score:Math.round(Math.min(100,(p.practiceScore||0)/10)*0.55+(p.assessmentScore||0)*0.35+Math.min(100,(p.streak||0)/30*100)*0.1)};
+  }).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)).map((s,i)=>({...s,rank:i+1}));
+  if(u.class_id===EVENT_CLASS){
+   const rows=await this.db.query("SELECT u.id,u.name,a.results,a.started_at,a.submitted_at,a.grading_status FROM users u JOIN attempts a ON a.user_id=u.id WHERE a.assessment_id=$1 AND u.class_id=$2 AND a.class_id=$2 AND u.active",[EVENT_EXAM,EVENT_CLASS]);
+   board=rows.map(r=>{const elapsed=r.submitted_at?Math.max(0,(Date.parse(r.submitted_at)-Date.parse(r.started_at))/1000):3600;const correctness=r.grading_status==='graded'?Number(r.results.total||0):0;const bonus=Math.round(correctness/100*10*Math.max(0,1-elapsed/3600));return {id:r.id,name:r.name,status:r.grading_status==='graded'?'graded':!r.submitted_at?'in_progress':r.grading_status==='awaiting_browser'?'awaiting_browser':'grading',classId:EVENT_CLASS,branch:'Campus event',college:'GNITS',practiceScore:0,assessmentScore:correctness,streak:0,completed:0,score:correctness+bonus,rank:0};}).sort((a,b)=>Number(b.status==='graded')-Number(a.status==='graded')||b.score-a.score||a.name.localeCompare(b.name)).map((r,i)=>({...r,rank:r.status==='graded'?i+1:0}));
+  }
+  return board;
+ }
  @Get('bootstrap') async bootstrap(@Req() req:Request){
   const u=await this.security.session(req),classes=await this.security.classes(u),ids=classes.map(c=>c.id);
   if(u.role==='student' && u.class_id)await this.security.classAccess(u,u.class_id);
@@ -152,16 +184,7 @@ export class AppController {
   const allStudents=await this.db.query("SELECT id,name,role,CASE WHEN $2::text IS NULL OR id=$2 THEN roll END AS roll,college_id,class_id,active,permissions->>'academicBranch' AS academic_branch FROM users WHERE role='student' AND class_id=ANY($1::text[]) AND active ORDER BY roll",[ids,studentId]);
   const students=allStudents.filter(s=>ids.includes(s.class_id));
   const classInfo=new Map(classes.map(c=>[c.id,c.data]));
-  const collegeCode=new Map(allDocs.filter(c=>c.kind==='college').map(c=>[c.id,c.data.code]));
-  const allProgress=allDocs.filter(d=>d.kind==='progress');
-  let board=allStudents.map(s=>{
-   const p=allProgress.find(p=>p.owner_id===s.id)?.data||{};const c=allDocs.find(d=>d.id===s.class_id)?.data||classes.find(c=>c.id===s.class_id)?.data;
-   return {id:s.id,name:s.name,classId:s.class_id,branch:s.academic_branch||classInfo.get(s.class_id)?.branch||'',college:collegeCode.get(s.college_id)||'',practiceScore:p.practiceScore||0,assessmentScore:p.assessmentScore||0,streak:p.streak||0,completed:p.completedCount??p.completed?.length??0,score:Math.round(Math.min(100,(p.practiceScore||0)/10)*0.55+(p.assessmentScore||0)*0.35+Math.min(100,(p.streak||0)/30*100)*0.1)};
-  }).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)).map((s,i)=>({...s,rank:i+1}));
-  if(u.class_id===EVENT_CLASS){
-   const rows=await this.db.query("SELECT u.id,u.name,a.results,a.started_at,a.submitted_at,a.grading_status FROM users u JOIN attempts a ON a.user_id=u.id WHERE a.assessment_id=$1 AND u.class_id=$2 AND a.class_id=$2 AND u.active",[EVENT_EXAM,EVENT_CLASS]);
-   board=rows.map(r=>{const elapsed=r.submitted_at?Math.max(0,(Date.parse(r.submitted_at)-Date.parse(r.started_at))/1000):3600;const correctness=r.grading_status==='graded'?Number(r.results.total||0):0;const bonus=Math.round(correctness/100*10*Math.max(0,1-elapsed/3600));return {id:r.id,name:r.name,status:r.grading_status==='graded'?'graded':!r.submitted_at?'in_progress':r.grading_status==='awaiting_browser'?'awaiting_browser':'grading',classId:EVENT_CLASS,branch:'Campus event',college:'GNITS',practiceScore:0,assessmentScore:correctness,streak:0,completed:0,score:correctness+bonus,rank:0};}).sort((a,b)=>Number(b.status==='graded')-Number(a.status==='graded')||b.score-a.score||a.name.localeCompare(b.name)).map((r,i)=>({...r,rank:r.status==='graded'?i+1:0}));
-  }
+  const board=await this.board(u,classes,allStudents,allDocs);
   const attendance=scoped('attendance');
   const ownAttendance=u.role==='student'?attendance.map(a=>({date:a.data.date,session:a.data.session||'daily',status:a.data.entries[u.id]})).filter(a=>a.status).sort((a,b)=>b.date.localeCompare(a.date)||b.session.localeCompare(a.session,undefined,{numeric:true})):[];
   const attempts=await this.db.query("SELECT id,assessment_id,user_id,CASE WHEN grading_status='graded' THEN score END AS score,grading_status,submitted_at,deadline FROM attempts WHERE user_id=$1 ORDER BY started_at DESC",[u.id]);
@@ -210,5 +233,5 @@ export class AppController {
  }
 }
 
-@Module({controllers:[StudentArchives,CampusEvent,AppController,AssessmentAttempts,AssessmentSchedules,PracticeLibrary,Practice,Attendance,Onboarding,Authoring,Classroom,Certificates,Readiness,Calendar,Corrections,Settings],providers:[{provide:ActivityLog,useFactory:(db:Db)=>new ActivityLog(db),inject:[Db]},AnnouncementUploadGuard,BrowserGrading,Db,Seed,QuestionPool,Security,Execution,Grading,Files,Mail]})
+@Module({controllers:[PracticeReports,StudentArchives,CampusEvent,AppController,AssessmentAttempts,AssessmentSchedules,PracticeLibrary,Practice,Attendance,Onboarding,Authoring,Classroom,Certificates,Readiness,Calendar,Corrections,Settings],providers:[PracticeVerification,{provide:ActivityLog,useFactory:(db:Db)=>new ActivityLog(db),inject:[Db]},AnnouncementUploadGuard,BrowserGrading,Db,Seed,QuestionPool,Security,Execution,Grading,Files,Mail]})
 export class AppModule {}

@@ -22,6 +22,30 @@ export function PracticePath({userId,onComplete}:{userId:string;onComplete:()=>v
   requestAnimationFrame(()=>{const panel=challengesRef.current;if(!panel)return;const top=panel.getBoundingClientRect().top;if(top<100||top>window.innerHeight*.55)panel.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});});
  }
  useEffect(()=>{let active=true;setPattern('');setLibrary(cachedValue('/practice/library?type='+mode));setError('');setSearch('');setDifficulty('');api<Library>('/practice/library?type='+mode).then(value=>{if(active){setLibrary(value);setTopic(value.groups.find(g=>g.variants.some(v=>v.id===value.cursor))?.topic||value.groups[0]?.topic||'');}}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;request.current++;};},[mode]);
+ // A pending pass can be confirmed or rejected while this screen stays open.
+ const hasPending=library?.groups.some(g=>g.variants.some(v=>v.pending));
+ const refreshProgress=useRef(onComplete);
+ useEffect(()=>{refreshProgress.current=onComplete;},[onComplete]);
+ useEffect(()=>{
+  if(!hasPending)return;
+  const controller=new AbortController();
+  let loading=false;
+  async function reconcile(){
+   if(loading||document.hidden||pending.current)return;
+   loading=true;
+   try{
+    const path='/practice/library?type='+mode;
+    const latest=await api<Library>(path,{signal:controller.signal});
+    if(controller.signal.aborted)return;
+    cacheValue(path,latest);setLibrary(latest);
+    if(latest.score!==library?.score||latest.solved!==library?.solved)refreshProgress.current();
+   }catch{/* Retry on the next tick without disrupting the editor. */}
+   finally{loading=false;}
+  }
+  const timer=setInterval(reconcile,30000);
+  document.addEventListener('visibilitychange',reconcile);
+  return ()=>{controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',reconcile);};
+ },[mode,library,hasPending]);
  const [pattern,setPattern]=useState('');
  const guided=topic==='Company practice'||topic==='LeetCode picks';
  const topics=useMemo(()=>[...new Set(library?.groups.map(g=>g.topic)||[])],[library]);

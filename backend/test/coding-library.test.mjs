@@ -50,6 +50,19 @@ test('coding and MCQ tracks stay separate, scoped, compact and retry-safe',async
   const exec=app.get(Execution),grade=exec.grade;exec.grade=async()=>({passed:4,total:4});
   try{const responses=await Promise.all([request('/practice/'+id+'/submit',user,{code:'test'}),request('/practice/'+id+'/submit',user,{code:'test'})]);assert.deepEqual(responses.map(r=>r.data.awarded).sort((a,b)=>a-b),[0,50]);}finally{exec.grade=grade;}
   const after=(await request('/practice/library',user)).data;assert.equal(after.solved,1);assert.equal(after.score,lib.score+50);assert.equal((await request('/practice/library?type=mcq',user)).data.solved,0);
+  const board=await request('/leaderboard',staff);
+  assert.equal(board.status,200);
+  const entry=board.data.find(s=>s.id==='student-1');
+  assert.equal(entry.practiceScore,lib.score+50);
+  assert.ok(entry.verified>=1&&entry.attempted>=entry.verified);
+  assert.equal((await request('/practice-reports',user)).status,403);
+  const log=await request('/practice-reports?student=student-1',staff);
+  assert.equal(log.status,200);
+  assert.equal(log.data.rows.filter(r=>r.status==='credit').length,1);
+  assert.ok(log.data.rows.some(r=>r.status==='repeat'));
+  const personal=await request('/leaderboard',user);
+  assert.equal(personal.status,200);
+  assert.ok(personal.data.every(s=>!('attempted' in s)&&s.classId==='cse-a'));
   // Old batch-specific MCQ completions migrate logically without another award.
   const oldId=mcq.groups[0].variants[0].id;
   const [progress]=await db.query("SELECT id,data FROM documents WHERE kind='progress' AND owner_id='student-1'");

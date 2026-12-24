@@ -6,7 +6,11 @@ import {Grading} from '../dist/grading.js';
 test('production saves browser coding submissions without awarding official credit',async()=>{
  const original=process.env.NODE_ENV;process.env.NODE_ENV='production';
  const saved=[];
- const db={put:async(...args)=>saved.push(args),transaction:()=>assert.fail('Untrusted output must not reach the scoring transaction')};
+ const db={transaction:fn=>fn(async(sql,args)=>{
+  if(sql.includes('INSERT INTO documents'))saved.push(JSON.parse(args[1]));
+  assert.ok(!sql.includes('practice.credit'));
+  return [];
+ })};
  const execution={configured:()=>false,grade:()=>assert.fail('No runner configured')};
  const browser={verify:async()=>({passed:7,total:7})};
  const practice=new Practice(db,{},execution,browser);
@@ -14,7 +18,7 @@ test('production saves browser coding submissions without awarding official cred
  try{
   const result=await practice.submit({},'q',{code:'print(1)',browserResult:{}});
   assert.equal(result.awarded,0);assert.equal(result.complete,false);assert.equal(result.unverified,true);
-  assert.equal(saved.length,1);assert.equal(saved[0][1],'practice_review');assert.equal(saved[0][2].answer.code,'print(1)');
+  assert.equal(saved.length,1);assert.equal(saved[0].status,'unverified');assert.equal(saved[0].answer.code,'print(1)');
  }finally{process.env.NODE_ENV=original;}
 });
 

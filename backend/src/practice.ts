@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {credit,practiceEvent} from './practice-credit';
 import {BrowserGrading} from './browser-grading';
 import {sanitizeQuestion} from './grading';
 import {BadRequestException,Body,Controller,ForbiddenException,Get,ConflictException,Inject,NotFoundException,Param,Post,Req} from '@nestjs/common';
@@ -104,44 +105,60 @@ export class Practice {
   const answer=choice?z.object({choice:z.number().int().min(0).max(item.data.options.length-1)}).parse(body).choice:
    {...z.object({code:program}).parse(body),language:item.data.language};
   const productionCoding=!choice && process.env.NODE_ENV==='production';
-  if(productionCoding && !this.execution.configured() && (body as any).browserResult){
+  const submission=randomUUID();
+  const saveForReview=async()=>{
+
    const checked=await this.browser.verify(user.id,'practice:'+id,{...item.data,id},(answer as any).code,(body as any).browserResult);
-   if(user.role==='student')await this.db.put('practice-review:'+JSON.stringify([user.id,item.class_id,id]),'practice_review',{questionId:id,answer,status:'unverified'},item.class_id,user.id,item.college_id);
-   // Browser checks are private practice feedback only. Never write to completed or credit.
-   const practicePassed=user.role==='student'&&item.kind==='pool_question'&&checked.total>0&&checked.passed===checked.total;
-   if(practicePassed)await this.db.transaction(async q=>{
+   const allPassed=checked.total>0&&checked.passed===checked.total;
+   const practicePassed=user.role==='student'&&item.kind==='pool_question'&&allPassed;
+   if(user.role==='student')await this.db.transaction(async q=>{
+    await q('SELECT id FROM users WHERE id=$1 FOR UPDATE',[user.id]);
+    const key='practice-review-v2:'+JSON.stringify([user.id,item.class_id,id]);
     const [row]=await q("SELECT id,data FROM documents WHERE kind='progress' AND class_id=$1 AND owner_id=$2 FOR UPDATE",[item.class_id,user.id]);
-    if(!row)throw new ConflictException('Reopen this question before submitting.');
-    const checks:string[]=row.data.practiceChecked||[];
-    if(!checks.includes(id)&&!row.data.completed?.includes(id))
-     await q('UPDATE documents SET data=$2,updated_at=now() WHERE id=$1',[row.id,JSON.stringify({...row.data,practiceChecked:[...checks,id]})]);
+    const known=row?.data.completed?.includes(id)||row?.data.assignmentCompleted?.includes(id);
+    await practiceEvent(q,user.id,item.class_id,id,known?'repeat':allPassed?'pending':'browser_failed',{submission,passed:checked.passed,total:checked.total});
+    if(known)return;
+    // A later failed run must never overwrite a passing or legacy submission.
+    await q(`INSERT INTO documents(id,kind,data,class_id,owner_id,college_id)
+      VALUES($1,'practice_review',$2,$3,$4,$5)
+      ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=now()
+      WHERE documents.kind='practice_review' AND (documents.data->>'status'='failed'
+       OR (excluded.data->>'status'='unverified' AND documents.data->>'answer' IS DISTINCT FROM excluded.data->>'answer'))`,
+      [key,JSON.stringify({questionId:id,answer,submission,status:allPassed?'unverified':'failed',browserPassed:allPassed}),item.class_id,user.id,item.college_id]);
+    if(practicePassed){
+     if(!row)throw new ConflictException('Reopen this question before submitting.');
+     const checks:string[]=row.data.practiceChecked||[];
+     if(!checks.includes(id))await q('UPDATE documents SET data=$2,updated_at=now() WHERE id=$1',[row.id,JSON.stringify({...row.data,practiceChecked:[...checks,id]})]);
+    }
    });
    return {passed:checked.passed,total:checked.total,awarded:0,complete:false,unverified:true,practicePassed};
   }
-  const {passed,total}=!productionCoding&&!choice&&(body as any).browserResult?await this.browser.verify(user.id,'practice:'+id,{...item.data,id},(answer as any).code,(body as any).browserResult):await this.execution.grade(productionCoding?{...item.data,tests:item.data.tests.slice(0,7)}:item.data,answer);
+  if(productionCoding&&!this.execution.configured()&&(body as any).browserResult)return saveForReview();
+  const browserResult=(body as any).browserResult;
+  let outcome:{passed:number;total:number};
+  try{
+   outcome=!productionCoding&&!choice&&browserResult
+    ?await this.browser.verify(user.id,'practice:'+id,{...item.data,id},(answer as any).code,browserResult)
+    :await this.execution.grade(productionCoding?{...item.data,tests:item.data.tests.slice(0,7)}:item.data,answer);
+  }catch(e:any){
+   if(productionCoding&&browserResult&&e?.status===503)return saveForReview();
+   if(user.role==='student')await practiceEvent(this.db.query,user.id,item.class_id,id,'grading_error',{submission});
+   throw e;
+  }
+  const {passed,total}=outcome;
   if(user.role!=='student')return {passed,total,awarded:0,complete:passed===total};
-  if(passed!==total)return {passed,total,awarded:0,complete:false};
+  if(passed!==total){
+   await practiceEvent(this.db.query,user.id,item.class_id,id,'failed',{submission,passed,total});
+   await this.db.query(`UPDATE documents SET data=jsonb_set(data,'{practiceAttempts}',
+    coalesce(data->'practiceAttempts','[]'::jsonb)||jsonb_build_array($3::text))
+    WHERE kind='progress' AND owner_id=$1 AND class_id=$2 AND NOT coalesce(data->'practiceAttempts','[]'::jsonb) ? $3`,[user.id,item.class_id,id]);
+   return {passed,total,awarded:0,complete:false};
+  }
   return this.db.transaction(async q=>{
    await q('SELECT id FROM users WHERE id=$1 FOR UPDATE',[user.id]);
-   let [row]=await q("SELECT id,data FROM documents WHERE kind='progress' AND class_id=$1 AND owner_id=$2 FOR UPDATE",[item.class_id,user.id]);
-   if(!row){
-    [row]=await q("INSERT INTO documents(id,kind,college_id,class_id,owner_id,data) VALUES($1,'progress',$2,$3,$4,'{}') RETURNING id,data",['progress-'+item.class_id+'-'+user.id,item.college_id,item.class_id,user.id]);
-   }
-   const progress=row.data,field=item.kind==='assignment'?'assignmentCompleted':'completed';
-   const completed:string[]=progress[field]||[];
-   if(completed.includes(id)||(item.kind==='pool_question'&&completed.includes(item.class_id+'-'+id)))return {passed,total,awarded:0,complete:true};
-   const date=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
-   const activity:{date:string;count:number}[]=progress.activity||[];
-   const today=activity.find(a=>a.date===date);
-   const firstSolveToday=!today?.count;
-   if(today)today.count++;else activity.push({date,count:1});
-   const activeDates=new Set(activity.filter(a=>a.count>0).map(a=>a.date));
-   let streak=0;
-   for(let day=Date.parse(date+'T00:00:00Z');activeDates.has(new Date(day).toISOString().slice(0,10));day-=86400000)streak++;
-   const updated={...progress,[field]:[...completed,id],practiceScore:(progress.practiceScore||0)+item.data.points,streak,activity:activity.slice(-365),...(!productionCoding&&!choice&&(body as any).browserResult?{practiceVerification:'browser'}:{})};
-   await q('UPDATE documents SET data=$2,updated_at=now() WHERE id=$1',[row.id,JSON.stringify(updated)]);
-   await q("INSERT INTO audit(id,actor_id,action,target_id,data) VALUES($1,$2,'practice.credit',$3,$4)",[randomUUID(),user.id,id,JSON.stringify({classId:item.class_id,points:item.data.points,method:choice?'mcq':productionCoding||!(body as any).browserResult?'runner':'browser'})]);
-   return {passed,total,awarded:item.data.points,complete:true,firstSolveToday,streak};
+   const result=await credit(q,user,item,id,passed,total,choice?'mcq':productionCoding||!(body as any).browserResult?'runner':'browser');
+   await practiceEvent(q,user.id,item.class_id,id,result.awarded?'verified':'repeat',{submission,passed,total,points:result.awarded});
+   return result;
   });
  }
 }

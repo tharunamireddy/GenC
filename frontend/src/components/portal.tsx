@@ -1,5 +1,6 @@
 'use client';
 import {createPortal} from 'react-dom';
+import {PracticeReports} from './practice-reports';
 import {QueryInbox} from './query-inbox';
 import {ConnectionWait,useStartup} from './connection-wait';
 import {recordActivity} from '@/lib/api';
@@ -64,6 +65,26 @@ export default function Portal({user,onLogout}:{user:User,onLogout:(origin:Rippl
  const nav=student?[[LayoutDashboard,'Overview'],[BookOpen,'Practice'],[ClipboardCheck,'Assessments'],[CalendarDays,'Calendar'],[Code2,'Code studio'],[Network,'Algo'],[Bell,'Announcements'],[Medal,'Leaderboard'],[BriefcaseBusiness,'Jobs'],[GraduationCap,'Profile']]:[[LayoutDashboard,'Overview'],...(user.role==='trainer'?[[Code2,'Code studio']]:[]),[Network,'Algo'],[Users,'Classes'],...((user.role==='trainer'||user.role==='super_admin'||(user.role==='coordinator'&&user.permissions?.readiness!==false))?[[Medal,'Readiness']]:[]),...((user.role==='trainer'||manageCoding)?[[BookOpen,'Assignments']]:[]),...(['super_admin','coordinator'].includes(user.role)&&(user.role==='super_admin'||user.permissions?.onboarding!==false)?[[Users,'Onboarding']]:[]),[ClipboardCheck,'Assessments'],[CalendarDays,'Calendar'],[CalendarDays,'Attendance'],...((user.role==='super_admin'||(user.role==='coordinator'&&user.permissions?.certificates!==false))?[[GraduationCap,'Certificates']]:[]),[Bell,'Announcements'],[Medal,'Leaderboard'],...((user.role==='super_admin'||(user.role==='coordinator'&&user.permissions?.settings!==false))?[[Settings,'Settings']]:[])];
  const visibleSection=data?(canOpen(section)?section:String(nav.find(([,label])=>canOpen(String(label)))?.[1]||'Completed')):'';
  useEffect(()=>{if(visibleSection&&visibleSection!=='Completed')recordActivity(visibleSection);},[visibleSection,user.id]);
+ const [boardError,setBoardError]=useState(false);
+ useEffect(()=>{
+  if(!['Leaderboard','Overview'].includes(visibleSection)||!canOpen('Leaderboard'))return;
+  let active=true,busy=false;
+  async function update(){
+   if(document.hidden||busy)return;
+   busy=true;
+   try{
+    const leaderboard=await api<PortalData['leaderboard']>('/leaderboard');
+    if(active){
+     setData(old=>old&&({...old,leaderboard,rank:leaderboard.find(r=>r.id===user.id)?.rank||null}));
+     setBoardError(false);
+    }
+   }catch{if(active)setBoardError(true);}finally{busy=false;}
+  }
+  if(visibleSection==='Leaderboard')void update();
+  const timer=setInterval(update,30000);
+  document.addEventListener('visibilitychange',update);
+  return ()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',update);};
+ },[visibleSection,user.id]);
  if(!data)return failure?<div className="service-error">
    <ErrorMessage message={error||failure}/><Button onClick={retry}>Try again</Button>
    <Button variant="secondary" onClick={logout}>Return to login</Button>
@@ -102,7 +123,7 @@ export default function Portal({user,onLogout}:{user:User,onLogout:(origin:Rippl
  {currentSection==='Announcements'&&<AnnouncementFeed classes={data.classes} items={data.announcements}
   canPublish={user.role==='trainer'||user.role==='super_admin'||(user.role==='coordinator'&&user.permissions?.announcements!==false)}
   refresh={async()=>setData(await api<PortalData>('/bootstrap'))}/>}
- {currentSection==='Leaderboard'&&<><PageTitle eyebrow="CELEBRATE THE PROGRESS" title="Small steps. Standout growth." text={user.classId==='gnits-java-event-20261201'?'Java Challenge · correctness points plus submission speed bonus. Only graded attempts receive a rank.':'Practice, assessments, and consistency.'}/><section className="panel"><label className="search-field"><Search size={17}/><input placeholder="Search name or branch" aria-label="Search leaderboard" value={search} onChange={e=>setSearch(e.target.value)}/></label>{data.leaderboard.filter(s=>`${s.name} ${s.branch}`.toLowerCase().includes(search.toLowerCase())).map(s=><div className={`leader-row ${s.id===user.id?'you':''}`} key={s.id}><span className="rank-number">{s.rank||'—'}</span><Avatar name={s.name}/><div><strong>{s.name}{s.id===user.id?' (you)':''}</strong><small>{user.classId==='gnits-java-event-20261201'?`${s.branch} · GNITS · ${s.status&&s.status!=='graded'?(s.status==='in_progress'?'In progress':s.status==='awaiting_browser'?'Browser verification pending':'Grading pending'):`${s.assessmentScore} correctness + ${s.score-s.assessmentScore} speed pts`}`: `${s.branch} · ${s.completed} challenges · ${s.streak} day streak`}</small></div><b>{s.status&&s.status!=='graded'?'—':s.score} <small>{s.status&&s.status!=='graded'?'pending':'pts'}</small></b></div>)}</section></>}
+ {currentSection==='Leaderboard'&&<><PageTitle eyebrow="CELEBRATE THE PROGRESS" title="Small steps. Standout growth." text={user.classId==='gnits-java-event-20261201'?'Java Challenge · correctness points plus submission speed bonus. Only graded attempts receive a rank.':'Practice, assessments, and consistency.'}/><section className="panel"><label className="search-field"><Search size={17}/><input placeholder="Search name or branch" aria-label="Search leaderboard" value={search} onChange={e=>setSearch(e.target.value)}/></label>{boardError&&<p role="status">Refresh failed. Showing the last available standings.</p>}{!student&&user.classId!=='gnits-java-event-20261201'?<PracticeReports board={data.leaderboard} search={search} allowed={user.role==='trainer'||user.role==='super_admin'||user.permissions?.readiness!==false}/>:data.leaderboard.filter(s=>`${s.name} ${s.branch}`.toLowerCase().includes(search.toLowerCase())).map(s=><div className={`leader-row ${s.id===user.id?'you':''}`} key={s.id}><span className="rank-number">{s.rank||'—'}</span><Avatar name={s.name}/><div><strong>{s.name}{s.id===user.id?' (you)':''}</strong><small>{user.classId==='gnits-java-event-20261201'?`${s.branch} · GNITS · ${s.status&&s.status!=='graded'?(s.status==='in_progress'?'In progress':s.status==='awaiting_browser'?'Browser verification pending':'Grading pending'):`${s.assessmentScore} correctness + ${s.score-s.assessmentScore} speed pts`}`: `${s.branch} · ${s.completed} challenges · ${s.practiceScore} practice pts · ${s.streak} day streak`}</small></div><b>{s.status&&s.status!=='graded'?'—':s.score} <small>{s.status&&s.status!=='graded'?'pending':'pts'}</small></b></div>)}</section></>}
  {currentSection==='Jobs'&&student&&<StudentJobs/>}
  {currentSection==='Profile'&&<StudentProfilePanel data={data} onSave={profile=>setData(current=>current?{...current,profile}:current)}/>}
  {currentSection==='Algo'&&<section aria-label="Algorithm visualizer">
